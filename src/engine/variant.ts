@@ -4,6 +4,7 @@
 
 import { Card } from './cards';
 import { HandView, bestHand, bestSuper } from './evaluate';
+import { DEFAULT_RULES, GameRules } from './rules';
 
 export type Variant = 'nlh' | 'super';
 
@@ -17,10 +18,16 @@ export const VARIANT_LABEL: Record<Variant, string> = {
 };
 
 /** Best hand for one seat, from its hole cards and the board it has. */
-export function evalHole(hole: Card[], board: Card[], variant: Variant, noWild = false): HandView | null {
-  if (variant === 'super') return bestSuper(hole, board, noWild);
+export function evalHole(
+  hole: Card[],
+  board: Card[],
+  variant: Variant,
+  noWild = false,
+  rules: GameRules = DEFAULT_RULES,
+): HandView | null {
+  if (variant === 'super') return bestSuper(hole, board, noWild, rules.superWilds, 1, rules);
   if (hole.length < 2) return null;
   const cards = [...hole, ...board];
   if (cards.length < 5) return null;
-  return bestHand(cards, cards.length, 0b0000011, noWild);
+  return bestHand(cards, cards.length, 0b0000011, noWild, 3, 2, rules);
 }

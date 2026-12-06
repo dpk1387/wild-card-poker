@@ -6,6 +6,7 @@ import { Card, FULL_DECK } from './cards';
 import { HandView, setLadder } from './evaluate';
 import { compareHands } from './naming';
 import { Variant, evalHole } from './variant';
+import { DEFAULT_RULES, GameRules } from './rules';
 
 export interface SeatOuts {
   /** The seat is not already level with or ahead of the best hand. */
@@ -31,6 +32,7 @@ export function computeOuts(
   board: Card[],
   fhOverFlush: boolean,
   variant: Variant = 'nlh',
+  rules: GameRules = DEFAULT_RULES,
 ): SeatOuts[] {
   if (board.length >= 5) return hands.map(() => EMPTY('River dealt — no cards to come'));
   if (board.length < 3) return hands.map(() => EMPTY('Deal the flop to count outs'));
@@ -43,7 +45,7 @@ export function computeOuts(
 
   const viewOf = (seat: number, extra: number): HandView | null => {
     const extraBoard = extra >= 0 ? [...board, extra] : board;
-    return evalHole(hands[seat], extraBoard, variant);
+    return evalHole(hands[seat], extraBoard, variant, false, rules);
   };
 
   const nowBest = (): { best: number; level: boolean[] } => {

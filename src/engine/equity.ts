@@ -5,6 +5,7 @@ import { Card, FULL_DECK } from './cards';
 import { HandView, setLadder } from './evaluate';
 import { compareHands } from './naming';
 import { Variant, evalHole, holeCount } from './variant';
+import { DEFAULT_RULES, GameRules } from './rules';
 
 export interface SimSpec {
   /** Two hole cards, or three in Super Hold'em. */
@@ -18,6 +19,7 @@ export interface SimSpec {
   trials: number;
   seed: number;
   fhOverFlush: boolean;
+  rules: GameRules;
 }
 
 /** Win / chop / lose and the final category mix for one seat. */
@@ -129,7 +131,7 @@ export function simulate(spec: SimSpec, onProgress?: (p: SimPartial) => boolean)
     for (let p = 0; p < spec.players; p++) {
       const cards = seatCards[p];
       for (let i = 0; i < 5; i++) cards[holeN + i] = board[i];
-      const v = evalHole(cards.slice(0, holeN), board, spec.variant);
+      const v = evalHole(cards.slice(0, holeN), board, spec.variant, false, spec.rules ?? DEFAULT_RULES);
       views[p] = v;
       if (!v) continue;
       if (best < 0 || compareHands(v, views[best] as HandView) > 0) best = p;

@@ -1,6 +1,18 @@
 // Table-screen checks: outs, per-seat equity bookkeeping, numeric hand names.
 import { Card, makeCard, orderHole, parseCards } from '../src/engine/cards';
-import { bestHand, bestPLO, bestSuper, setLadder, FLUSH, FULL_HOUSE, STRAIGHT, TRIPS } from '../src/engine/evaluate';
+import {
+  bestHand,
+  bestPLO,
+  bestSuper,
+  setLadder,
+  FIVE_KIND,
+  FLUSH,
+  FULL_HOUSE,
+  QUADS,
+  STRAIGHT,
+  TRIPS,
+} from '../src/engine/evaluate';
+import { DEFAULT_RULES } from '../src/engine/rules';
 import { evalHole, holeCount } from '../src/engine/variant';
 import { computeOuts } from '../src/engine/outs';
 import { simulate } from '../src/engine/equity';
@@ -180,6 +192,31 @@ setLadder(true);
   ok(!!viaVariant && viaVariant.cat === viaSuper!.cat && viaVariant.tb === viaSuper!.tb, 'evalHole routes super to bestSuper');
   // The 2d is a wild rank but the straight already beats anything it adds.
   ok(viaSuper!.wilds === 0 || viaSuper!.wilds <= 1, `super never uses more than one wild (${viaSuper!.wilds})`);
+}
+
+// --- house-rule switches ----------------------------------------------
+{
+  const ACE = { ...DEFAULT_RULES, twoAsAce: true };
+  const quads = parseCards('As Ah Ad Ac 2s')!;
+  ok(bestHand(quads, 5, 0, false)!.cat === QUADS, 'default: A A A A + wild 2 is four of a kind');
+  ok(bestHand(quads, 5, 0, false, 3, 2, ACE)!.cat === FIVE_KIND, '2s as aces: A A A A + wild 2 is five aces');
+
+  // The 2-as-ace rule does not lift the ban on a wild 2 and a wild 5
+  // representing the same rank, so the pair below stays aces and nines.
+  const mixed = bestHand(parseCards('As 2s 5s 9d 7c')!, 5, 0, false, 3, 2, ACE)!;
+  ok(mixed.cat === 2, `2s as aces: a 2 and a 5 still may not both be aces (cat ${mixed.cat})`);
+
+  const bug = parseCards('As Ah Ad 4c 9s')!;
+  const BUG = { ...DEFAULT_RULES, fourAsAce: true };
+  ok(bestHand(bug, 5, 0, false)!.cat === TRIPS, 'default: A A A + 4 stays trip aces');
+  ok(bestHand(bug, 5, 0, false, 3, 2, BUG)!.cat === QUADS, '4s as aces: A A A + 4 makes quad aces');
+  const offRank = parseCards('4c Ks Kh 9d 7c')!;
+  ok(bestHand(offRank, 5, 0, false, 3, 2, BUG)!.cat === 1, '4s as aces still cannot become a king');
+
+  const sh = parseCards('2s 2h 9d')!;
+  const shBoard = parseCards('9c 9h Ks Qd 8c')!;
+  ok(bestSuper(sh, shBoard)!.cat === QUADS, 'super at one wild: two 9s and a wild make quads');
+  ok(bestSuper(sh, shBoard, false, 2, 1)!.cat === FIVE_KIND, 'super at two wilds: five 9s');
 }
 
 setLadder(false);

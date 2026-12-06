@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Card, RANK_CHARS, SUIT_GLYPHS, isWildRank, orderHole, parseCards, rankOf, suitOf } from '../engine/cards';
 import { bestHand, bestPLO, bestSuper, setLadder } from '../engine/evaluate';
+import { useSettings } from '../settings';
 import { handName, nameOfHand, tiebreakRanks, wildNotes } from '../engine/naming';
 import { PRESETS } from '../data/presets';
 import { CardFace, CardSlot } from '../components/CardView';
@@ -22,6 +23,7 @@ const PLO_WILD_CAP = 2;
 const PLO_BUG_CAP = 1;
 
 export default function HandLabScreen() {
+  const { rules } = useSettings();
   const [mode, setMode] = useState<Mode>('nlh');
   const [cards, setCards] = useState<Array<Card | null>>(Array(9).fill(null));
   const [pick, setPick] = useState<number | null>(null);
@@ -37,24 +39,24 @@ export default function HandLabScreen() {
     setLadder(fhOverFlush);
     if (mode === 'plo') {
       if (holeCards.length < 2 || boardCards.length < 3) return null;
-      return bestPLO(holeCards, boardCards, noWild, PLO_WILD_CAP, PLO_BUG_CAP);
+      return bestPLO(holeCards, boardCards, noWild, PLO_WILD_CAP, PLO_BUG_CAP, rules);
     }
     if (mode === 'super') {
       if (holeCards.length < 1 || boardCards.length < 2) return null;
-      return bestSuper(holeCards, boardCards, noWild);
+      return bestSuper(holeCards, boardCards, noWild, rules.superWilds, 1, rules);
     }
     if (filled.length < 5) return null;
     const holeMask = mode === 'five' ? (1 << filled.length) - 1 : 0b0000011;
-    return bestHand(filled, filled.length, holeMask, noWild);
+    return bestHand(filled, filled.length, holeMask, noWild, 3, 2, rules);
   };
 
   const view = useMemo(
     () => evaluate(false),
-    [mode, holeCards.join(), boardCards.join(), fhOverFlush],
+    [mode, holeCards.join(), boardCards.join(), fhOverFlush, rules],
   );
   const naturalView = useMemo(
     () => (view && view.wilds > 0 ? evaluate(true) : null),
-    [mode, holeCards.join(), boardCards.join(), fhOverFlush, view],
+    [mode, holeCards.join(), boardCards.join(), fhOverFlush, view, rules],
   );
 
   const setAt = (i: number, c: Card | null) =>

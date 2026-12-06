@@ -6,10 +6,12 @@ import { compareHands, explainWin, handName, wildNotes } from '../engine/naming'
 import { CardFace, CardSlot } from '../components/CardView';
 import { CardPicker } from '../components/CardPicker';
 import { Btn, Panel, Segmented, Tag, cx } from '../components/ui';
+import { useSettings } from '../settings';
 
 type Pick = { kind: 'board'; a: number } | { kind: 'hand'; a: number; b: number };
 
 export default function ShowdownScreen() {
+  const { rules } = useSettings();
   const [variant, setVariant] = useState<Variant>('nlh');
   const holeN = holeCount(variant);
   const [board, setBoard] = useState<Array<Card | null>>([null, null, null, null, null]);
@@ -25,10 +27,10 @@ export default function ShowdownScreen() {
     if (boardCards.length !== 5) return [];
     return hands.map((h, i) => {
       if (h.length !== holeN || h.some((c) => c === null)) return { i, view: null, hole: h };
-      const view = evalHole(h as Card[], boardCards, variant);
+      const view = evalHole(h as Card[], boardCards, variant, false, rules);
       return { i, view, hole: h };
     });
-  }, [hands, boardCards, fhOverFlush, variant]);
+  }, [hands, boardCards, fhOverFlush, variant, rules]);
 
   const ready = entries.length > 0 && entries.every((e) => e.view);
   const ranked = ready ? [...entries].sort((a, b) => compareHands(b.view!, a.view!)) : [];

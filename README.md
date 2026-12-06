@@ -38,6 +38,22 @@ The header also has a Settings button: the deck can be drawn in two colours or i
 (diamonds blue, clubs green). That choice is the only thing the app stores, in
 `localStorage`.
 
+## Adding the official rules document
+
+The Rules tab reads plain text, so the Word/Google doc stays the master copy and the `.txt`
+files here are what the app shows.
+
+1. Save the doc as plain text (Google Docs: File → Download → Plain text; Word: Save As →
+   Plain Text) and split it into the same four files the app already loads:
+   `wild_poker_rules.txt`, `wild_plo_rules.txt`, `wild_rules_section10.txt`,
+   `wild_rules_section10_2_3.txt`, all in `src/data/rules/`.
+2. Keep the numbering: the Rules tab starts a new section on any line that begins with
+   `10.1.2 Title` style numbering, so section headings must keep their numbers.
+3. Commit the `.txt` files (and, if you want the original in the repository too, the `.docx`
+   under `docs/` — GitHub stores it and offers a download, but it cannot preview it).
+4. The same edit works straight on github.com: open the `.txt` file, press the pencil, paste
+   the new text, commit to `main`. Nothing needs rebuilding when the fetch is live (see below).
+
 ## Keeping the rules tab current
 
 Edit the `.txt` files in `src/data/rules/` on github.com and the Rules tab picks the change up

@@ -12,6 +12,11 @@
 // hand against the native binary.
 
 import { Card, makeCard, rankOf, suitOf } from './cards';
+import { GameRules } from './rules';
+
+/** The two evaluator switches; everything else about the game is fixed. */
+type WildRules = Pick<GameRules, 'twoAsAce' | 'fourAsAce'>;
+const NO_RULES: WildRules = { twoAsAce: false, fourAsAce: false };
 
 export const HIGH = 0;
 export const PAIR = 1;
@@ -186,7 +191,7 @@ export interface Option {
   bug: number;
 }
 
-export function buildOpts(h: Card[], n: number, noWild: boolean): Option[][] {
+export function buildOpts(h: Card[], n: number, noWild: boolean, rules: WildRules = NO_RULES): Option[][] {
   const pr = new Int32Array(n);
   const suitCnt = new Int32Array(4);
   for (let i = 0; i < n; i++) {
@@ -202,7 +207,8 @@ export function buildOpts(h: Card[], n: number, noWild: boolean): Option[][] {
     if (noWild || r > 5 || r < 2) {
       list.push({ idx: c, wild: 0, bug: 0 });
     } else if (r === 2) {
-      for (let rr = 2; rr <= 13; rr++) list.push({ idx: makeCard(rr, s), wild: rr !== 2 ? 1 : 0, bug: 0 });
+      const hi = rules.twoAsAce ? 14 : 13;
+      for (let rr = 2; rr <= hi; rr++) list.push({ idx: makeCard(rr, s), wild: rr !== 2 ? 1 : 0, bug: 0 });
     } else if (r === 3) {
       for (let ss = 0; ss < 4; ss++) list.push({ idx: makeCard(3, ss), wild: ss !== s ? 1 : 0, bug: 0 });
     } else if (r === 4) {
@@ -247,6 +253,8 @@ class SubEval {
   ban25 = false;
   wildCap = 3;
   bugCap = 2;
+  twoAsAce = false;
+  fourAsAce = false;
 
   opts: Option[][] = [];
   fo: Option[][] = [[], [], [], [], []];
@@ -308,6 +316,13 @@ class SubEval {
     for (let p = 0; p < this.nslot; p++) {
       const pos = this.slot[p];
       const hp = this.hidx[pos];
+      // Highest printed rank among the other four cards of this subset.
+      let otherTop = 0;
+      for (let i = 0; i < 5; i++)
+        if (i !== pos) {
+          const q = rankOf(pr[i]);
+          if (q > otherTop) otherTop = q;
+        }
       const r0 = rankOf(pr[pos]);
       const s0 = suitOf(pr[pos]);
       const src = this.opts[hp];
@@ -324,13 +339,15 @@ class SubEval {
         let ok: boolean;
         if (r0 === 2) {
           ok = suitCnt[s0] + flex >= 5 || ((handRanks >> rr) & 1) === 1 || ((win >> rr) & 1) === 1;
+          // An ace outranks anything printed, so that reading is never dominated.
+          if (!ok && this.twoAsAce && rr > otherTop) ok = true;
         } else if (r0 === 3) {
           ok = suitCnt[ss] + flex >= 5;
         } else if (r0 === 4) {
           const rc = rr !== 4;
           const sc = ss !== s0;
           if (rc && sc) ok = suitCnt[ss] >= 4 && ((win >> rr) & 1) === 1;
-          else if (rc) ok = ((win >> rr) & 1) === 1;
+          else if (rc) ok = ((win >> rr) & 1) === 1 || (this.fourAsAce && rr === 14);
           else if (sc) ok = suitCnt[ss] + flex >= 5;
           else ok = false;
         } else {
@@ -392,7 +409,7 @@ class SubEval {
         const sc = suitOf(cur[i]) !== suitOf(p);
         const sf = v5cat === STRAIGHT_FLUSH || v5cat === ROYAL;
         if (rc && sc && !sf) return;
-        if (rc && !sc && !sf && v5cat !== STRAIGHT) return;
+        if (rc && !sc && !sf && v5cat !== STRAIGHT && !(this.fourAsAce && rankOf(cur[i]) === 14)) return;
         if (!rc && sc && !sf && v5cat !== FLUSH) return;
       }
     }
@@ -445,6 +462,7 @@ export function bestHand(
   noWild = false,
   wildCap = 3,
   bugCap = 2,
+  rules: WildRules = NO_RULES,
 ): HandView | null {
   if (n < 5 || n > 8) return null;
   let bRank = -1;
@@ -456,11 +474,13 @@ export function bestHand(
   let bFlags: boolean[] | null = null;
   let bHoles: boolean[] | null = null;
 
-  const opts = buildOpts(cards, n, noWild);
+  const opts = buildOpts(cards, n, noWild, rules);
   const ev = new SubEval();
   ev.opts = opts;
   ev.wildCap = wildCap;
   ev.bugCap = bugCap;
+  ev.twoAsAce = rules.twoAsAce;
+  ev.fourAsAce = rules.fourAsAce;
   const sub = new Int32Array(5);
   const idx = new Int32Array(5);
   const zeroWf = new Uint8Array(5);
@@ -575,6 +595,7 @@ export function bestPLO(
   noWild = false,
   wildCap = 2,
   bugCap = 1,
+  rules: WildRules = NO_RULES,
 ): HandView | null {
   if (hole.length < 2 || board.length < 3) return null;
   const better = (a: HandView, b: HandView): boolean => {
@@ -597,6 +618,7 @@ export function bestPLO(
               noWild,
               wildCap,
               bugCap,
+              rules,
             );
             if (v && (!best || better(v, best))) best = v;
           }
@@ -612,14 +634,22 @@ export const SUPER_BUG_CAP = 1;
  * hole cards play, and the board alone never does. The wild caps are the ones
  * 10.2.3 sets for the variant.
  */
-export function bestSuper(hole: Card[], board: Card[], noWild = false): HandView | null {
+export function bestSuper(
+  hole: Card[],
+  board: Card[],
+  noWild = false,
+  wildCap = SUPER_WILD_CAP,
+  bugCap = SUPER_BUG_CAP,
+  rules: WildRules = NO_RULES,
+): HandView | null {
   if (hole.length < 1 || board.length < 2) return null;
   return bestHand(
     [...hole, ...board],
     hole.length + board.length,
     (1 << hole.length) - 1,
     noWild,
-    SUPER_WILD_CAP,
-    SUPER_BUG_CAP,
+    wildCap,
+    bugCap,
+    rules,
   );
 }

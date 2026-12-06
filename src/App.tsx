@@ -17,12 +17,25 @@ const TABS = [
   { id: 'rules', label: 'Rules', el: <RulesScreen /> },
 ] as const;
 
-const WILD_HELP = [
-  { rank: 2, text: 'Changes rank only. Never an ace.' },
-  { rank: 3, text: 'Changes suit only. Three of them make a flush.' },
-  { rank: 4, text: 'A bug: a 4 unless it completes a straight, flush or straight flush.' },
-  { rank: 5, text: 'Copies the rank of any card in the hand or on the board.' },
-];
+/** The wild key follows the house rules: the 2 and 4 lines depend on them. */
+function wildHelp(rules: { twoAsAce: boolean; fourAsAce: boolean }) {
+  return [
+    {
+      rank: 2,
+      text: rules.twoAsAce
+        ? 'Changes rank only. A wild 2 may stand for the ace while the setting is on.'
+        : 'Changes rank only. Never an ace.',
+    },
+    { rank: 3, text: 'Changes suit only. Three of them make a flush.' },
+    {
+      rank: 4,
+      text: rules.fourAsAce
+        ? 'A bug: rank or suit, and it may become the ace at any time while the setting is on.'
+        : 'A bug: a 4 unless it completes a straight, flush or straight flush.',
+    },
+    { rank: 5, text: 'Copies the rank of any card in the hand or on the board.' },
+  ];
+}
 
 export default function App() {
   const [tab, setTab] = useState<string>(() => {
@@ -112,31 +125,93 @@ export default function App() {
         </nav>
 
         {showSettings && (
-          <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-3 py-2.5">
-            <div>
-              <div className="text-xs font-semibold text-slate-200">Deck colour</div>
-              <div className="text-[11px] leading-snug text-slate-500">Four colour paints diamonds blue and clubs green.</div>
+          <div className="space-y-3 rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-3 py-3">
+            <div className="flex flex-wrap items-center gap-4">
+              <div>
+                <div className="text-xs font-semibold text-slate-200">Deck colour</div>
+                <div className="text-[11px] leading-snug text-slate-500">Four colour paints diamonds blue and clubs green.</div>
+              </div>
+              <Segmented
+                value={settings.deck}
+                onChange={(v) => settings.setDeck(v === 'four' ? 'four' : 'two')}
+                options={[
+                  { value: 'two', label: '2 colour', title: 'Red and black' },
+                  { value: 'four', label: '4 colour', title: 'Spades black, hearts red, diamonds blue, clubs green' },
+                ]}
+              />
+              <div className="ml-auto flex items-center gap-2">
+                <CardFace card={makeCard(14, 3)} size="sm" />
+                <CardFace card={makeCard(13, 2)} size="sm" />
+                <CardFace card={makeCard(12, 1)} size="sm" />
+                <CardFace card={makeCard(11, 0)} size="sm" />
+              </div>
             </div>
-            <Segmented
-              value={settings.deck}
-              onChange={(v) => settings.setDeck(v === 'four' ? 'four' : 'two')}
-              options={[
-                { value: 'two', label: '2 colour', title: 'Red and black' },
-                { value: 'four', label: '4 colour', title: 'Spades black, hearts red, diamonds blue, clubs green' },
-              ]}
-            />
-            <div className="ml-auto flex items-center gap-2">
-              <CardFace card={makeCard(14, 3)} size="sm" />
-              <CardFace card={makeCard(13, 2)} size="sm" />
-              <CardFace card={makeCard(12, 1)} size="sm" />
-              <CardFace card={makeCard(11, 0)} size="sm" />
+
+            <div className="h-px bg-[#2a2f37]" />
+
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="w-56">
+                <div className="text-xs font-semibold text-slate-200">Wild 2s</div>
+                <div className="text-[11px] leading-snug text-slate-500">
+                  {settings.rules.twoAsAce
+                    ? 'A wild 2 may stand for an ace, so four or five aces become possible.'
+                    : 'A wild 2 stops at a king and may never be an ace.'}
+                </div>
+              </div>
+              <Segmented
+                value={settings.rules.twoAsAce ? 'aces' : 'king'}
+                onChange={(v) => settings.setRules({ ...settings.rules, twoAsAce: v === 'aces' })}
+                options={[
+                  { value: 'king', label: '2s not aces', title: 'The default: a wild 2 represents 3 through king' },
+                  { value: 'aces', label: '2s can be aces', title: 'A wild 2 may represent the ace' },
+                ]}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="w-56">
+                <div className="text-xs font-semibold text-slate-200">Wild 4s</div>
+                <div className="text-[11px] leading-snug text-slate-500">
+                  {settings.rules.fourAsAce
+                    ? 'A 4 may become an ace even when it completes no straight or flush.'
+                    : 'A 4 changes rank only to complete a straight, flush or straight flush.'}
+                </div>
+              </div>
+              <Segmented
+                value={settings.rules.fourAsAce ? 'aces' : 'four'}
+                onChange={(v) => settings.setRules({ ...settings.rules, fourAsAce: v === 'aces' })}
+                options={[
+                  { value: 'four', label: '4 stays a 4', title: 'The bug rule: rank or suit, not both, and only to complete' },
+                  { value: 'aces', label: '4s can be aces', title: 'A 4 may become an ace at any time, like the pai gow bug' },
+                ]}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="w-56">
+                <div className="text-xs font-semibold text-slate-200">Super Hold'em</div>
+                <div className="text-[11px] leading-snug text-slate-500">Wild cap for the three-hole-card game.</div>
+              </div>
+              <Segmented
+                value={String(settings.rules.superWilds)}
+                onChange={(v) => settings.setRules({ ...settings.rules, superWilds: v === '2' ? 2 : 1 })}
+                options={[
+                  { value: '1', label: 'Max 1 wild', title: 'The 10.2 default' },
+                  { value: '2', label: 'Max 2 wilds', title: 'Two wilds, at most one of them a bug' },
+                ]}
+              />
+            </div>
+
+            <div className="text-[11px] leading-snug text-slate-600">
+              The 2 and 4 choices apply wherever a hand is ranked. The deal-frequency tables on the Odds tab are
+              fixed counts and always describe the default rules.
             </div>
           </div>
         )}
 
         {showWild && (
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {WILD_HELP.map((w) => (
+            {wildHelp(settings.rules).map((w) => (
               <div key={w.rank} className="flex items-start gap-2.5 rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-3 py-2.5">
                 <div className="pt-0.5">
                   <CardFace card={makeCard(w.rank, w.rank % 4 === 0 ? 0 : 3)} size="xs" wild printed={makeCard(w.rank, w.rank % 4 === 0 ? 0 : 3)} />
@@ -154,7 +229,7 @@ export default function App() {
 
         <footer className="pb-2 pt-1 text-[11px] leading-relaxed text-slate-600">
           Hand evaluation, the wild assignment search and the equity loop all run in your browser on the same rules the C++ counter used. Nothing leaves the
-          page, and the only thing kept in this browser is your deck-colour choice.
+          page, and the only things kept in this browser are your display and rule settings.
         </footer>
       </div>
     </div>

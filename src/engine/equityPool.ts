@@ -1,6 +1,7 @@
 import { Card } from './cards';
 import { SeatStats, SimPartial, emptySeats, validate } from './equity';
 import { Variant } from './variant';
+import { GameRules } from './rules';
 
 export interface RunArgs {
   hero: Card[];
@@ -10,6 +11,7 @@ export interface RunArgs {
   trials: number;
   fhOverFlush: boolean;
   variant: Variant;
+  rules: GameRules;
 }
 
 export interface Aggregate {
@@ -107,6 +109,7 @@ export function runEquity(args: RunArgs, onUpdate: (agg: Aggregate, done: boolea
         players: args.players,
         known: args.known,
         variant: args.variant,
+        rules: args.rules,
         trials: share,
         seed: (seed0 + w * 2654435761) >>> 0,
         fhOverFlush: args.fhOverFlush,

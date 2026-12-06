@@ -10,6 +10,7 @@ import { CardFace, CardSlot } from '../components/CardView';
 import { CardPicker } from '../components/CardPicker';
 import { CardInput } from '../components/CardInput';
 import { Btn, NumField, Panel, Segmented, Stat, Tag, cx, pct } from '../components/ui';
+import { useSettings } from '../settings';
 
 type Slot = { zone: 'hero' | 'board' | 'known'; a: number; b?: number };
 /** Two hole cards, or three in Super Hold'em; null marks an empty slot. */
@@ -22,6 +23,7 @@ const full = (h: Hole): h is Card[] => h.length > 0 && h.every((c) => c !== null
 const toneOf = (cat: number): 'amber' | 'emerald' | 'sky' => (cat >= 9 ? 'amber' : cat >= 6 ? 'emerald' : 'sky');
 
 export default function TableScreen() {
+  const { rules } = useSettings();
   const [variant, setVariant] = useState<Variant>('nlh');
   const holeN = holeCount(variant);
   const [hero, setHero] = useState<Hole>(() => emptyHole(2));
@@ -83,7 +85,7 @@ export default function TableScreen() {
     const t = window.setTimeout(() => {
       setRunning(true);
       runRef.current = runEquity(
-        { hero: hero as Card[], board: boardCards, players, known: pinned, trials, fhOverFlush, variant },
+        { hero: hero as Card[], board: boardCards, players, known: pinned, trials, fhOverFlush, variant, rules },
         (a, done) => {
           setAgg(a);
           if (done) setRunning(false);
@@ -94,7 +96,7 @@ export default function TableScreen() {
       window.clearTimeout(t);
       runRef.current?.cancel();
     };
-  }, [hero, boardCards, players, trials, fhOverFlush, pinned, heroComplete, variant]);
+  }, [hero, boardCards, players, trials, fhOverFlush, pinned, heroComplete, variant, rules]);
 
   const seats = agg?.seats ?? [];
   const heroStats = seats[0];
@@ -108,14 +110,14 @@ export default function TableScreen() {
     return Array.from({ length: players }, (_, i) => {
       const hole: Hole = i === 0 ? hero : known[i - 1] ?? emptyHole(holeN);
       if (hole.length !== holeN || !full(hole)) return null;
-      return evalHole(hole, boardCards, variant);
+      return evalHole(hole, boardCards, variant, false, rules);
     });
-  }, [hero, known, boardCards, players, fhOverFlush, variant, holeN]);
+  }, [hero, known, boardCards, players, fhOverFlush, variant, holeN, rules]);
 
   const outs = useMemo(() => {
     if (!everyHandPinned || boardCards.length < 3) return null;
-    return computeOuts([hero as Card[], ...pinned], boardCards, fhOverFlush, variant);
-  }, [everyHandPinned, hero, pinned, boardCards, fhOverFlush, variant]);
+    return computeOuts([hero as Card[], ...pinned], boardCards, fhOverFlush, variant, rules);
+  }, [everyHandPinned, hero, pinned, boardCards, fhOverFlush, variant, rules]);
 
   const cmd = [
     'wild_equity',
@@ -214,7 +216,12 @@ export default function TableScreen() {
   };
 
   const boardLabels = ['flop', 'flop', 'flop', 'turn', 'river'];
-  const columns = 'grid gap-3 lg:grid-cols-[130px_minmax(0,1fr)_170px_216px] lg:gap-4';
+  // Three hole cards need a wider first column, which also pushes the equity
+  // block to the right; the win/chop/lose bar is capped so it stays readable.
+  const columns =
+    holeN === 3
+      ? 'grid gap-3 lg:grid-cols-[186px_minmax(0,1fr)_150px_190px] lg:gap-4'
+      : 'grid gap-3 lg:grid-cols-[130px_minmax(0,1fr)_170px_216px] lg:gap-4';
 
   return (
     <div className="space-y-4">
@@ -237,7 +244,7 @@ export default function TableScreen() {
         }
       >
         <div className="overflow-x-auto">
-          <div className="min-w-[880px]">
+          <div className={holeN === 3 ? 'min-w-[940px]' : 'min-w-[880px]'}>
             <div className={cx(columns, 'hidden pb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500 lg:grid')}>
               <div>Hole cards</div>
               <div>Equity · win / chop / lose</div>
@@ -386,7 +393,7 @@ export default function TableScreen() {
                                 <Stat label="Lose" value={pct(heroStats.lose / t, 1)} tone="lose" />
                               </div>
                             </div>
-                            <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-[#2a2f37]">
+                            <div className="mt-3 flex h-3 max-w-[420px] overflow-hidden rounded-full bg-[#2a2f37]">
                               <div className="bg-emerald-500 transition-[width] duration-300" style={{ width: `${(heroStats.win / t) * 100}%` }} />
                               <div className="bg-amber-400 transition-[width] duration-300" style={{ width: `${(heroStats.tie / t) * 100}%` }} />
                               <div className="bg-rose-600 transition-[width] duration-300" style={{ width: `${(heroStats.lose / t) * 100}%` }} />
@@ -405,7 +412,7 @@ export default function TableScreen() {
                           <span className="tnum text-amber-300">C {stats ? pct(stats.tie / Math.max(1, t), 1) : '—'}</span>
                           <span className="tnum text-rose-300">L {stats ? pct(stats.lose / Math.max(1, t), 1) : '—'}</span>
                         </div>
-                        <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-[#2a2f37]">
+                        <div className="mt-1.5 flex h-1.5 max-w-[200px] overflow-hidden rounded-full bg-[#2a2f37]">
                           {stats && t > 0 && (
                             <>
                               <div className="bg-emerald-500" style={{ width: `${(stats.win / t) * 100}%` }} />
@@ -522,7 +529,7 @@ export default function TableScreen() {
           <code className="block break-words rounded-md border border-[#2a2f37] bg-[#121417] px-2.5 py-2 text-[11px] leading-relaxed text-emerald-300">{cmd}</code>
         ) : (
           <p className="text-[11px] leading-relaxed text-slate-400">
-            The shipped calculator deals two hole cards, so there is no command line for Super Hold'em. The numbers above come from the page's own engine, which applies 10.2's one-wild, one-bug cap.
+            The shipped calculator deals two hole cards, so there is no command line for Super Hold'em. The numbers above come from the page's own engine, which applies 10.2's {rules.superWilds === 2 ? 'two-wild (one of them a bug)' : 'one-wild, one-bug'} cap.
           </p>
         )}
         <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
