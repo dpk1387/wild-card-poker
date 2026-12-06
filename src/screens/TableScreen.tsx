@@ -544,7 +544,9 @@ export default function TableScreen() {
           <code className="block break-words rounded-md border border-[#2a2f37] bg-[#121417] px-2.5 py-2 text-[11px] leading-relaxed text-emerald-300">{cmd}</code>
         ) : (
           <p className="text-[11px] leading-relaxed text-slate-400">
-            The shipped calculator deals two hole cards, so there is no command line for Super Hold'em. The numbers above come from the page's own engine, which applies 10.2's {rules.superWilds === 2 ? 'two-wild (one of them a bug)' : 'one-wild, one-bug'} cap.
+            {variant === 'plo'
+              ? "The shipped calculator deals two hole cards, so there is no command line for Omaha (four hole cards, exactly two used). The numbers above come from the page's own engine, which applies 10.1's two-wild, one-bug cap."
+              : `The shipped calculator deals two hole cards, so there is no command line for Super Hold'em. The numbers above come from the page's own engine, which applies 10.2's ${rules.superWilds === 2 ? 'two-wild (one of them a bug)' : 'one-wild, one-bug'} cap.`}
           </p>
         )}
         <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
