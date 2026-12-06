@@ -17,15 +17,26 @@ export interface SimSpec {
   fhOverFlush: boolean;
 }
 
-export interface SimPartial {
-  trials: number;
+/** Win / chop / lose and the final category mix for one seat. */
+export interface SeatStats {
   win: number;
   tie: number;
   lose: number;
+  /** Sum of the pot share won: 1 per outright win, 1/winners per chop. */
+  frac: number;
   hist: number[];
+}
+
+export interface SimPartial {
+  trials: number;
+  /** Index 0 is the hero, then the opponents in seat order. */
+  seats: SeatStats[];
   heroView: HandView | null;
   exact: boolean;
 }
+
+export const emptySeats = (n: number): SeatStats[] =>
+  Array.from({ length: n }, () => ({ win: 0, tie: 0, lose: 0, frac: 0, hist: new Array(11).fill(0) }));
 
 export function validate(spec: Omit<SimSpec, 'trials' | 'seed'>): string | null {
   const used = new Set<number>();
@@ -75,19 +86,18 @@ export function simulate(spec: SimSpec, onProgress?: (p: SimPartial) => boolean)
 
   const out: SimPartial = {
     trials: 0,
-    win: 0,
-    tie: 0,
-    lose: 0,
-    hist: new Array(11).fill(0),
+    seats: emptySeats(spec.players),
     heroView: null,
     exact,
   };
 
   const total = exact ? 1 : spec.trials;
-  const board: Card[] = new Array(7);
-  const heroCards: Card[] = new Array(7);
-  const oppCards: Card[] = new Array(7);
   const rand = rng32(spec.seed);
+  const board: Card[] = new Array(5);
+  const seatCards: Card[][] = Array.from({ length: spec.players }, () => new Array(7));
+  const views: Array<HandView | null> = new Array(spec.players).fill(null);
+  const share: boolean[] = new Array(spec.players).fill(false);
+
   let last = Date.now();
 
   for (let t = 0; t < total; t++) {
@@ -98,51 +108,61 @@ export function simulate(spec: SimSpec, onProgress?: (p: SimPartial) => boolean)
       deck[i] = deck[j];
       deck[j] = tmp;
     }
-    heroCards[0] = spec.hero[0];
-    heroCards[1] = spec.hero[1];
     for (let i = 0; i < needBoard; i++) board[i] = deck[i];
     for (let i = needBoard; i < 5; i++) board[i] = spec.board[i - needBoard];
-    for (let i = 0; i < 5; i++) heroCards[2 + i] = board[i];
 
-    const heroView = bestHand(heroCards, 7, 0b0000011, false);
-    if (!heroView) continue;
-    if (!out.heroView) out.heroView = heroView;
-    out.hist[heroView.cat]++;
-
-    let state = 0; // 1 win, 0 tie so far, -1 lose
+    seatCards[0][0] = spec.hero[0];
+    seatCards[0][1] = spec.hero[1];
     let next = needBoard;
-    for (let p = 0; p < spec.players - 1; p++) {
-      let h0: Card;
-      let h1: Card;
-      if (p < spec.known.length) {
-        h0 = spec.known[p][0];
-        h1 = spec.known[p][1];
+    for (let p = 1; p < spec.players; p++) {
+      if (p - 1 < spec.known.length) {
+        seatCards[p][0] = spec.known[p - 1][0];
+        seatCards[p][1] = spec.known[p - 1][1];
       } else {
-        h0 = deck[next++];
-        h1 = deck[next++];
+        seatCards[p][0] = deck[next++];
+        seatCards[p][1] = deck[next++];
       }
-      oppCards[0] = h0;
-      oppCards[1] = h1;
-      for (let i = 0; i < 5; i++) oppCards[2 + i] = board[i];
-      const ov = bestHand(oppCards, 7, 0b0000011, false);
-      if (!ov) continue;
-      const c = compareHands(heroView, ov);
-      if (c < 0) {
-        state = -1;
-        break;
-      }
-      if (c === 0) state = 1;
     }
-    if (state < 0) out.lose++;
-    else if (state > 0) out.tie++;
-    else out.win++;
+
+    let best = -1;
+    for (let p = 0; p < spec.players; p++) {
+      const cards = seatCards[p];
+      for (let i = 0; i < 5; i++) cards[2 + i] = board[i];
+      const v = bestHand(cards, 7, 0b0000011, false);
+      views[p] = v;
+      if (!v) continue;
+      if (best < 0 || compareHands(v, views[best] as HandView) > 0) best = p;
+    }
+    if (best < 0) continue;
+    const bestView = views[best] as HandView;
+    let winners = 0;
+    for (let p = 0; p < spec.players; p++) {
+      const v = views[p];
+      share[p] = v !== null && compareHands(v, bestView) === 0;
+      if (share[p]) winners++;
+    }
+
+    for (let p = 0; p < spec.players; p++) {
+      const v = views[p];
+      if (!v) continue;
+      const st = out.seats[p];
+      st.hist[v.cat]++;
+      if (share[p]) {
+        if (winners === 1) st.win++;
+        else st.tie++;
+        st.frac += 1 / winners;
+      } else {
+        st.lose++;
+      }
+    }
+    if (!out.heroView) out.heroView = views[0];
     out.trials++;
 
     if (onProgress && (t & 255) === 255) {
       const now = Date.now();
       if (now - last > 120) {
         last = now;
-        if (!onProgress({ ...out, hist: out.hist.slice() })) break;
+        if (!onProgress({ ...out, seats: out.seats.map((s) => ({ ...s, hist: s.hist.slice() })) })) break;
       }
     }
   }

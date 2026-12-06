@@ -1,0 +1,123 @@
+// Table-screen checks: outs, per-seat equity bookkeeping, numeric hand names.
+import { Card, makeCard } from '../src/engine/cards';
+import { bestHand, setLadder, FULL_HOUSE, STRAIGHT } from '../src/engine/evaluate';
+import { computeOuts } from '../src/engine/outs';
+import { simulate } from '../src/engine/equity';
+import { seatEquity } from '../src/engine/equityPool';
+import { nameOfHand } from '../src/engine/naming';
+
+let fails = 0;
+const ok = (cond: boolean, what: string) => {
+  if (!cond) fails++;
+  console.log(`${cond ? 'ok  ' : 'FAIL'} ${what}`);
+};
+const c = (rank: number, suit: number): Card => makeCard(rank, suit);
+const show = (cs: Card[]): string => cs.map((x) => `${(x >> 2) + 2}.${x & 3}`).join(' ');
+
+setLadder(true);
+
+// --- outs on a dry flop: the kings are drawing to a set ----------------
+{
+  const hero: [Card, Card] = [c(14, 3), c(14, 2)]; // As Ah
+  const villain: [Card, Card] = [c(13, 3), c(13, 2)]; // Ks Kh
+  const board = [c(7, 1), c(9, 3), c(11, 0)]; // 7d 9s Jc — no wild ranks
+  const [h, v] = computeOuts([hero, villain], board, true);
+  ok(!h.behind && !h.level, 'aces are ahead on the flop, not level');
+  ok(v.behind, 'kings are behind');
+  // The two remaining kings make a set; a wild 2 also wins for the villain
+  // (it becomes a king) but is no help to the hero, so all four 2s count.
+  // A 5 is not an out: the hero copies it to an ace.
+  const want = [c(13, 0), c(13, 1), c(2, 0), c(2, 1), c(2, 2), c(2, 3)].sort((a, b) => a - b);
+  ok(
+    v.clean.length === want.length && v.clean.slice().sort((a, b) => a - b).every((x, i) => x === want[i]),
+    `kings' outs are the 2 kings and four 2s (${show(v.clean)})`,
+  );
+  ok(v.chop.length === 0, 'no chop outs for the kings');
+  ok(h.clean.length === 0 && h.chop.length === 0, 'the hand that is ahead gets no out list');
+}
+
+// --- outs with a wild on the board -------------------------------------
+{
+  // 7d 2c 9s: the wild 2 makes trip kings for the villain and cannot be an
+  // ace for the hero, so the aces are the ones behind.
+  const hero: [Card, Card] = [c(14, 3), c(14, 2)];
+  const villain: [Card, Card] = [c(13, 3), c(13, 2)];
+  const [h, v] = computeOuts([hero, villain], [c(7, 1), c(2, 0), c(9, 3)], true);
+  ok(h.behind, 'the wild 2 puts the aces behind');
+  ok(h.clean.includes(c(14, 0)) && h.clean.includes(c(14, 1)), `the remaining aces are outs (${show(h.clean)})`);
+  ok(!v.behind, 'the kings are ahead, so they have no out list');
+  ok(v.clean.length === 0 && !v.level, 'no outs, and not level, for a hand that is ahead');
+}
+
+// --- a live chop shows as level ------------------------------------------
+{
+  // Ah Ad 7c, Ks Qs against Kh Qh: both play the aces and their own K Q.
+  const hero: [Card, Card] = [c(13, 3), c(12, 3)];
+  const villain: [Card, Card] = [c(13, 2), c(12, 2)];
+  const [h, v] = computeOuts([hero, villain], [c(14, 2), c(14, 1), c(7, 0)], true);
+  ok(h.level && v.level, 'a shared best hand is level for both seats');
+  ok(!h.behind && !v.behind, 'neither side of a chop is behind');
+}
+
+// --- outs need a flop, and stop on the river -----------------------------
+{
+  const hero: [Card, Card] = [c(14, 3), c(14, 2)];
+  const board5 = [c(7, 1), c(2, 0), c(9, 3), c(11, 0), c(5, 1)];
+  const r = computeOuts([hero, [c(13, 3), c(13, 2)]], board5, true);
+  ok(r.every((x) => x.note !== null), 'river: no cards to come');
+  const pre = computeOuts([hero, [c(13, 3), c(13, 2)]], [], true);
+  ok(pre.every((x) => x.note !== null), 'no flop: outs are not counted');
+}
+
+// --- per-seat bookkeeping ----------------------------------------------
+{
+  const spec = {
+    hero: [c(14, 3), c(13, 3)] as [Card, Card],
+    board: [c(10, 3), c(9, 3), c(2, 1)],
+    players: 4,
+    known: [[c(14, 2), c(14, 0)] as [Card, Card]],
+    trials: 3000,
+    seed: 424242,
+    fhOverFlush: true,
+  };
+  const r = simulate(spec);
+  ok(r.seats.length === 4, 'one stat block per seat');
+  ok(
+    r.seats.every((s) => s.win + s.tie + s.lose === r.trials),
+    'every seat accounts for every trial',
+  );
+  const total = r.seats.reduce((a, s) => a + seatEquity(s), 0);
+  ok(Math.abs(total - 1) < 1e-9, `seat equities sum to 100% (${(total * 100).toFixed(6)})`);
+  ok(Math.abs(total - 1) < 1e-9 && r.trials === 3000, 'trial count reported');
+}
+
+// --- river with every hand known: exact, and stable --------------------
+{
+  const spec = {
+    hero: [c(14, 3), c(14, 2)] as [Card, Card],
+    board: [c(13, 0), c(7, 1), c(2, 0), c(9, 3), c(3, 0)],
+    players: 2,
+    known: [[c(13, 3), c(13, 2)] as [Card, Card]],
+    trials: 5000,
+    seed: 7,
+    fhOverFlush: true,
+  };
+  const r = simulate(spec);
+  ok(r.exact, 'all hands known on the river is exact');
+  ok(r.trials === 1, 'exact river is a single runout');
+  ok(Math.abs(seatEquity(r.seats[0]) + seatEquity(r.seats[1]) - 1) < 1e-12, 'river equities sum to 100%');
+  ok(r.seats[0].win + r.seats[1].win === 1 || r.seats[0].tie === 1, 'one outright winner or a chop');
+}
+
+// --- numbers, not words, in hand names --------------------------------
+{
+  const fh = bestHand([c(13, 3), c(13, 2), c(13, 0), c(4, 0), c(4, 1)], 5, 0b0000011, false);
+  ok(!!fh && fh.cat === FULL_HOUSE, 'kings full of fours ranks as a full house');
+  ok(nameOfHand(FULL_HOUSE, [c(13, 3), c(13, 2), c(13, 0), c(4, 0), c(4, 1)]) === 'Ks full of 4s', `numeric full house name (${nameOfHand(FULL_HOUSE, [c(13, 3), c(13, 2), c(13, 0), c(4, 0), c(4, 1)])})`);
+  const st = [c(10, 3), c(9, 2), c(8, 0), c(7, 1), c(6, 3)];
+  ok(nameOfHand(STRAIGHT, st) === 'Straight, 10 high', `numeric straight name (${nameOfHand(STRAIGHT, st)})`);
+}
+
+setLadder(false);
+console.log(fails === 0 ? 'table checks passed' : `${fails} table checks FAILED`);
+if (fails > 0) process.exit(1);

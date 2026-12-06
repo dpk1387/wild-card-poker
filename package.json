@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "test": "esbuild tests/parity.ts --bundle --platform=node --format=esm --outfile=.tmp/parity.mjs --log-level=warning && node .tmp/parity.mjs"
+    "test": "esbuild tests/parity.ts --bundle --platform=node --format=esm --outfile=.tmp/parity.mjs --log-level=warning && node .tmp/parity.mjs && esbuild tests/table.ts --bundle --platform=node --format=esm --outfile=.tmp/table.mjs --log-level=warning && node .tmp/table.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.546.0",

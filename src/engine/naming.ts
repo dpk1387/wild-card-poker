@@ -16,41 +16,14 @@ import {
   catRank,
 } from './evaluate';
 
-const PLURAL = [
-  'twos',
-  'threes',
-  'fours',
-  'fives',
-  'sixes',
-  'sevens',
-  'eights',
-  'nines',
-  'tens',
-  'jacks',
-  'queens',
-  'kings',
-  'aces',
-];
-const SINGLE = [
-  'two',
-  'three',
-  'four',
-  'five',
-  'six',
-  'seven',
-  'eight',
-  'nine',
-  'ten',
-  'jack',
-  'queen',
-  'king',
-  'ace',
-];
-
 export const categoryLabel = (cat: number): string => CATEGORY_LABELS[cat] ?? 'No hand';
 
-export const plural = (rank: number): string => PLURAL[rank - 2];
-export const single = (rank: number): string => SINGLE[rank - 2];
+/** Printed rank shorthand: "A", "K", "10", "2". */
+export const rankToken = (rank: number): string => (rank === 10 ? '10' : rankChar(rank));
+
+/** "As", "Ks", "10s", "4s". */
+export const plural = (rank: number): string => `${rankToken(rank)}s`;
+export const single = (rank: number): string => rankToken(rank);
 
 /** Names a made five-card hand from the cards themselves. */
 export function nameOfHand(cat: number, final: Card[]): string {
@@ -79,7 +52,7 @@ export function nameOfHand(cat: number, final: Card[]): string {
     case FLUSH:
       return `Flush, ${single(highRank(final))} high`;
     case FULL_HOUSE:
-      return `${cap(plural(byCount[0][0]))} full of ${plural(byCount[1][0])}`;
+      return `${plural(byCount[0][0])} full of ${plural(byCount[1][0])}`;
     case QUADS:
       return `Four of a kind, ${plural(byCount[0][0])}`;
     case FIVE_KIND:
@@ -92,8 +65,6 @@ export function nameOfHand(cat: number, final: Card[]): string {
       return categoryLabel(cat);
   }
 }
-
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 const highRank = (final: Card[]): number => Math.max(...final.map(rankOf));
 
@@ -120,9 +91,9 @@ export function wildNotes(v: HandView): Array<{ slot: number; text: string }> {
     else if (pr === 4) {
       if (fr !== 4) what.push(`becomes the ${single(fr)}`);
       if (fs !== ps) what.push(`changes suit to ${suitWord(fs)}`);
-      if (fr === 4 && fs === ps) what.push('plays as a natural four');
+      if (fr === 4 && fs === ps) what.push('plays as a natural 4');
     } else {
-      what.push(fr === 5 && fs === ps ? 'plays as a natural five' : `copies the ${single(fr)}`);
+      what.push(fr === 5 && fs === ps ? 'plays as a natural 5' : `copies the ${single(fr)}`);
     }
     out.push({ slot: i, text: `${cardLabel(p)} ${kind}: ${what.join(', ')}` });
   }

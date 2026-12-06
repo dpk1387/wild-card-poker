@@ -1,5 +1,5 @@
 import { Card } from './cards';
-import { SimPartial, validate } from './equity';
+import { SeatStats, SimPartial, emptySeats, validate } from './equity';
 
 export interface RunArgs {
   hero: [Card, Card];
@@ -12,10 +12,8 @@ export interface RunArgs {
 
 export interface Aggregate {
   trials: number;
-  win: number;
-  tie: number;
-  lose: number;
-  hist: number[];
+  /** Index 0 is the hero, then the opponents in seat order. */
+  seats: SeatStats[];
   exact: boolean;
   ms: number;
   target: number;
@@ -30,6 +28,13 @@ export function isExact(a: Pick<RunArgs, 'board' | 'players' | 'known'>): boolea
   return a.board.length === 5 && a.known.length === a.players - 1;
 }
 
+/** Equity of one seat: a chop is split between the hands that share it. */
+export function seatEquity(s: SeatStats | undefined): number {
+  if (!s) return 0;
+  const n = s.win + s.tie + s.lose;
+  return n > 0 ? s.frac / n : 0;
+}
+
 function workerCount(trials: number): number {
   const hw = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 4;
   return Math.max(1, Math.min(4, hw, Math.ceil(trials / 400)));
@@ -38,7 +43,7 @@ function workerCount(trials: number): number {
 export function runEquity(args: RunArgs, onUpdate: (agg: Aggregate, done: boolean) => void): RunHandle {
   const problem = validate(args);
   if (problem) {
-    onUpdate({ trials: 0, win: 0, tie: 0, lose: 0, hist: new Array(11).fill(0), exact: false, ms: 0, target: args.trials, error: problem }, true);
+    onUpdate({ trials: 0, seats: [], exact: false, ms: 0, target: args.trials, error: problem }, true);
     return { cancel: () => {} };
   }
   const exact = isExact(args);
@@ -52,14 +57,20 @@ export function runEquity(args: RunArgs, onUpdate: (agg: Aggregate, done: boolea
   const seed0 = (Math.random() * 0xffffffff) >>> 0;
 
   const aggregate = (): Aggregate => {
-    const agg: Aggregate = { trials: 0, win: 0, tie: 0, lose: 0, hist: new Array(11).fill(0), exact, ms: Date.now() - started, target: total };
+    const seats = emptySeats(args.players);
+    const agg: Aggregate = { trials: 0, seats, exact, ms: Date.now() - started, target: total };
     for (const p of parts) {
       if (!p) continue;
       agg.trials += p.trials;
-      agg.win += p.win;
-      agg.tie += p.tie;
-      agg.lose += p.lose;
-      for (let i = 0; i < 11; i++) agg.hist[i] += p.hist[i];
+      for (let s = 0; s < seats.length; s++) {
+        const src = p.seats[s];
+        if (!src) continue;
+        seats[s].win += src.win;
+        seats[s].tie += src.tie;
+        seats[s].lose += src.lose;
+        seats[s].frac += src.frac;
+        for (let i = 0; i < 11; i++) seats[s].hist[i] += src.hist[i];
+      }
     }
     return agg;
   };

@@ -1,25 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, cardToString } from '../engine/cards';
-import { Aggregate, RunHandle, isExact, runEquity } from '../engine/equityPool';
+import { Aggregate, RunHandle, isExact, runEquity, seatEquity } from '../engine/equityPool';
+import { SeatStats } from '../engine/equity';
 import { bestHand, setLadder, CATEGORY_LABELS } from '../engine/evaluate';
-import { handName, wildNotes } from '../engine/naming';
+import { handName, wildCountLabel } from '../engine/naming';
+import { SeatOuts, computeOuts } from '../engine/outs';
 import { CardFace, CardSlot } from '../components/CardView';
 import { CardPicker } from '../components/CardPicker';
-import { Bar, Btn, NumField, Panel, Segmented, Stat, Tag, cx, pct } from '../components/ui';
+import { CardInput } from '../components/CardInput';
+import { Btn, NumField, Panel, Segmented, Stat, Tag, cx, pct } from '../components/ui';
 
 type Slot = { zone: 'hero' | 'board' | 'known'; a: number; b?: number };
+type Hole = [Card | null, Card | null];
+
+const MAX_SEATS = 9;
+const blankKnown = (): Hole[] => Array.from({ length: MAX_SEATS - 1 }, () => [null, null] as Hole);
+const toneOf = (cat: number): 'amber' | 'emerald' | 'sky' => (cat >= 9 ? 'amber' : cat >= 6 ? 'emerald' : 'sky');
 
 export default function TableScreen() {
-  const [hero, setHero] = useState<Array<Card | null>>([null, null]);
+  const [hero, setHero] = useState<Hole>([null, null]);
   const [board, setBoard] = useState<Array<Card | null>>([null, null, null, null, null]);
   const [players, setPlayers] = useState(2);
   const [trials, setTrials] = useState(10000);
   const [fhOverFlush, setFhOverFlush] = useState(true);
-  const [known, setKnown] = useState<Array<Array<Card | null>>>([
-    [null, null],
-    [null, null],
-    [null, null],
-  ]);
+  const [known, setKnown] = useState<Hole[]>(blankKnown);
   const [pick, setPick] = useState<Slot | null>(null);
   const [agg, setAgg] = useState<Aggregate | null>(null);
   const [running, setRunning] = useState(false);
@@ -27,13 +31,26 @@ export default function TableScreen() {
 
   const boardCards = useMemo(() => board.filter((c): c is Card => c !== null), [board]);
   const heroComplete = hero[0] !== null && hero[1] !== null;
-  const knownHands = useMemo(
-    () =>
-      known
-        .slice(0, Math.max(0, players - 1))
-        .filter((h): h is [Card, Card] => h[0] !== null && h[1] !== null),
-    [known, players],
-  );
+
+  // Pinned hands only count as a run of complete seats from the top: a gap is
+  // dealt at random, so hands below it would sit in the wrong seats.
+  const pinned = useMemo(() => {
+    const out: Array<[Card, Card]> = [];
+    for (let i = 0; i < players - 1; i++) {
+      const h = known[i];
+      if (!h || h[0] === null || h[1] === null) break;
+      out.push([h[0], h[1]]);
+    }
+    return out;
+  }, [known, players]);
+  const everyHandPinned = heroComplete && pinned.length === players - 1;
+  const gapAfter = useMemo(() => {
+    for (let i = 0; i < players - 1; i++) {
+      const h = known[i];
+      if (!h || h[0] === null || h[1] === null) return i;
+    }
+    return -1;
+  }, [known, players]);
 
   const used = useMemo(() => {
     const s = new Set<Card>();
@@ -42,6 +59,12 @@ export default function TableScreen() {
     for (const h of known) for (const c of h) if (c !== null) s.add(c);
     return s;
   }, [hero, boardCards, known]);
+
+  const without = (...own: Array<Card | null>): Set<Card> => {
+    const s = new Set(used);
+    for (const c of own) if (c !== null) s.delete(c);
+    return s;
+  };
 
   // Auto-run whenever a complete question is on the table.
   useEffect(() => {
@@ -54,14 +77,7 @@ export default function TableScreen() {
     const t = window.setTimeout(() => {
       setRunning(true);
       runRef.current = runEquity(
-        {
-          hero: hero as [Card, Card],
-          board: boardCards,
-          players,
-          known: knownHands,
-          trials,
-          fhOverFlush,
-        },
+        { hero: hero as [Card, Card], board: boardCards, players, known: pinned, trials, fhOverFlush },
         (a, done) => {
           setAgg(a);
           if (done) setRunning(false);
@@ -72,39 +88,59 @@ export default function TableScreen() {
       window.clearTimeout(t);
       runRef.current?.cancel();
     };
-  }, [hero, boardCards, players, trials, fhOverFlush, knownHands, heroComplete]);
+  }, [hero, boardCards, players, trials, fhOverFlush, pinned, heroComplete]);
 
-  const heroView = useMemo(() => {
-    if (!heroComplete || boardCards.length !== 5) return null;
+  const seats = agg?.seats ?? [];
+  const heroStats = seats[0];
+  const equity = seatEquity(heroStats);
+  const margin = heroStats && agg && agg.trials > 0 ? 1.96 * Math.sqrt(Math.max(0, equity * (1 - equity)) / agg.trials) : 0;
+  const exact = isExact({ board: boardCards, players, known: pinned });
+
+  /** The best five each seat holds right now, once five cards are out. */
+  const seatViews = useMemo(() => {
     setLadder(fhOverFlush);
-    const cards = [hero[0] as Card, hero[1] as Card, ...boardCards];
-    return bestHand(cards, 7, 0b0000011, false);
-  }, [hero, boardCards, heroComplete, fhOverFlush]);
+    return Array.from({ length: players }, (_, i) => {
+      const hole: Hole = i === 0 ? hero : known[i - 1] ?? [null, null];
+      if (hole[0] === null || hole[1] === null) return null;
+      const cards = [hole[0], hole[1], ...boardCards];
+      if (cards.length < 5) return null;
+      return bestHand(cards, cards.length, 0b0000011, false);
+    });
+  }, [hero, known, boardCards, players, fhOverFlush]);
 
-  const exact = isExact({ board: boardCards, players, known: knownHands });
-  const equity = agg && agg.trials > 0 ? (agg.win + agg.tie / 2) / agg.trials : 0;
-  const margin = agg && agg.trials > 0 ? 1.96 * Math.sqrt(Math.max(0, equity * (1 - equity)) / agg.trials) : 0;
+  const outs = useMemo(() => {
+    if (!everyHandPinned || boardCards.length < 3) return null;
+    return computeOuts([hero as [Card, Card], ...pinned], boardCards, fhOverFlush);
+  }, [everyHandPinned, hero, pinned, boardCards, fhOverFlush]);
+
   const cmd = [
     'wild_equity',
     `-h ${heroComplete ? (hero as Card[]).map(cardToString).join('') : 'AhKh'}`,
     boardCards.length ? `-b ${boardCards.map(cardToString).join('')}` : '',
     players > 2 ? `-n ${players}` : '',
-    ...knownHands.map((h) => `-o ${h.map(cardToString).join('')}`),
+    ...pinned.map((h) => `-o ${h.map(cardToString).join('')}`),
     fhOverFlush ? '' : '-c',
     exact ? '' : `-t ${trials}`,
   ]
     .filter(Boolean)
     .join(' ');
 
-  const hist = agg && agg.trials > 0 ? agg.hist.map((n, i) => ({ i, n, share: n / agg.trials })) : [];
-  const histSorted = hist.filter((h) => h.n > 0).sort((a, b) => b.share - a.share);
-
   const clearBoardFrom = (i: number) => setBoard((b) => b.map((c, j) => (j >= i ? null : c)));
+
+  const setHeroCards = (cards: Card[]) => {
+    setHero([cards[0] ?? null, cards[1] ?? null]);
+  };
+  const setBoardCards = (cards: Card[]) => {
+    setBoard([0, 1, 2, 3, 4].map((i) => cards[i] ?? null));
+  };
+  const setKnownCards = (i: number, cards: Card[]) => {
+    setKnown((k) => k.map((h, j) => (j === i ? ([cards[0] ?? null, cards[1] ?? null] as Hole) : h)));
+  };
 
   const place = (slot: Slot, card: Card) => {
     if (slot.zone === 'hero') {
       setHero((h) => {
-        const n = [...h];
+        const n: Hole = [...h];
         n[slot.a] = card;
         return n;
       });
@@ -116,11 +152,7 @@ export default function TableScreen() {
         return n;
       });
     } else {
-      setKnown((k) => {
-        const n = k.map((h) => [...h]);
-        n[slot.a][slot.b ?? 0] = card;
-        return n;
-      });
+      setKnown((k) => k.map((h, j) => (j !== slot.a ? h : (h.map((c, q) => (q === (slot.b ?? 0) ? card : c)) as Hole))));
     }
     setPick(null);
   };
@@ -134,255 +166,312 @@ export default function TableScreen() {
       deck[j] = t;
     }
     let k = 0;
-    setHero((h) => h.map(() => deck[k++]) as Card[]);
-    setBoard((b) => b.map((_, i) => (i < 3 ? deck[k++] : null)));
-    setKnown(() => [
-      [null, null],
-      [null, null],
-      [null, null],
-    ]);
+    setHero([deck[k++], deck[k++]]);
+    setBoard([deck[k++], deck[k++], deck[k++], null, null]);
+    setKnown(blankKnown());
   };
 
-  const cardAt = (i: number) => board[i];
+  const boardLabels = ['flop', 'flop', 'flop', 'turn', 'river'];
+  const columns = 'grid gap-3 lg:grid-cols-[130px_minmax(0,1fr)_170px_216px] lg:gap-4';
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="space-y-4">
-        <Panel
-          title="Your hand"
-          hint="Two hole cards. Wild ranks are printed cards; the engine decides what each can become."
-          right={<Tag tone="amber">all-in equity</Tag>}
-        >
-          <div className="flex flex-wrap items-end gap-6">
-            <div>
-              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Hole cards</div>
-              <div className="flex gap-2">
-                {[0, 1].map((i) => (
-                  <CardSlot
-                    key={i}
-                    size="lg"
-                    card={hero[i]}
-                    selected={pick?.zone === 'hero' && pick.a === i}
-                    onClick={() => setPick({ zone: 'hero', a: i })}
-                    onClear={() =>
-                      setHero((h) => {
-                        const n = [...h];
-                        n[i] = null;
-                        return n;
-                      })
-                    }
-                  />
-                ))}
-              </div>
+    <div className="space-y-4">
+      <Panel
+        title="Table"
+        hint="One row per hand: board on top, then a row for each seat. Hole cards or type them."
+        right={
+          <div className="flex items-center gap-2">
+            {exact && <Tag tone="sky">exact</Tag>}
+            {running && <Tag tone="amber">running</Tag>}
+          </div>
+        }
+      >
+        <div className="overflow-x-auto">
+          <div className="min-w-[880px]">
+            <div className={cx(columns, 'hidden pb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500 lg:grid')}>
+              <div>Hole cards</div>
+              <div>Equity · win / chop / lose</div>
+              <div>Outs</div>
+              <div>Hand distribution</div>
             </div>
-            <div className="h-16 w-px bg-[#2a2f37]" />
-            <div>
-              <div className="mb-1.5 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+
+            {/* Row 1: the board */}
+            <div className={cx(columns, 'items-start border-y border-[#2a2f37] py-3')}>
+              <div className="pt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                 Board
-                <span className="font-normal normal-case tracking-normal text-slate-600">flop · turn · river</span>
+                <div className="mt-0.5 font-normal normal-case tracking-normal text-slate-600">flop · turn · river</div>
               </div>
-              <div className="flex items-end gap-2">
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <div key={i} className={cx(i === 3 && 'ml-2')}>
-                    <CardSlot
-                      size="md"
-                      card={cardAt(i)}
-                      selected={pick?.zone === 'board' && pick.a === i}
-                      onClick={() => {
-                        if (i > 0 && cardAt(i - 1) === null && board.filter(Boolean).length < i) return;
-                        setPick({ zone: 'board', a: i });
-                      }}
-                      onClear={() => clearBoardFrom(i)}
-                    />
-                    <div className="mt-1 text-center text-[9px] uppercase tracking-wide text-slate-600">
-                      {['flop', 'flop', 'flop', 'turn', 'river'][i]}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-[#2a2f37] pt-3">
-            <Btn size="sm" onClick={dealRandom}>
-              Deal random
-            </Btn>
-            <Btn
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setHero([null, null]);
-                setBoard([null, null, null, null, null]);
-                setAgg(null);
-              }}
-            >
-              Clear
-            </Btn>
-            <div className="ml-auto flex flex-wrap items-center gap-3">
-              <NumField label="Players" value={players} min={2} max={9} onChange={(n) => setPlayers(Math.max(2, Math.min(9, Math.round(n))))} width="w-16" />
-              <NumField
-                label="Trials"
-                value={trials}
-                min={2000}
-                max={400000}
-                step={2000}
-                onChange={(n) => setTrials(Math.max(2000, Math.min(400000, Math.round(n))))}
-                width="w-24"
-              />
               <div>
-                <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Ladder</div>
-                <Segmented
-                  value={fhOverFlush ? 'fh' : 'fl'}
-                  onChange={(v) => setFhOverFlush(v === 'fh')}
-                  options={[
-                    { value: 'fh', label: 'FH > flush', title: 'Your ladder: full house outranks a flush' },
-                    { value: 'fl', label: 'Flush > FH', title: 'Printed rulebook order: flush outranks a full house' },
-                  ]}
-                />
-              </div>
-            </div>
-          </div>
-        </Panel>
-
-        <Panel
-          title="Equity"
-          hint="Win, chop and lose against the rest of the table, with their unseen hands dealt at random."
-          right={
-            <div className="flex items-center gap-2">
-              {exact && <Tag tone="sky">exact</Tag>}
-              {running && <Tag tone="amber">running</Tag>}
-            </div>
-          }
-        >
-          {!heroComplete && <p className="py-6 text-center text-sm text-slate-500">Pick two hole cards and the equity appears here, live.</p>}
-          {heroComplete && agg?.error && <p className="py-4 text-sm text-rose-300">{agg.error}</p>}
-          {heroComplete && agg && !agg.error && (
-            <>
-              <div className="mb-4 flex items-end justify-between gap-4">
-                <div>
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Equity</div>
-                  <div className="tnum text-4xl font-semibold leading-none text-white">
-                    {(equity * 100).toFixed(2)}
-                    <span className="ml-1 text-xl text-slate-500">%</span>
-                  </div>
-                  <div className="mt-1 text-[11px] text-slate-500">
-                    {agg.trials.toLocaleString()} trials · {agg.ms} ms
-                    {!exact && ` · ±${(margin * 100).toFixed(2)} pts`}
-                    {exact && ' · every opposing hand counted'}
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <Stat label="Win" value={pct(agg.win / agg.trials, 1)} tone="win" />
-                  <Stat label="Chop" value={pct(agg.tie / agg.trials, 1)} tone="tie" />
-                  <Stat label="Lose" value={pct(agg.lose / agg.trials, 1)} tone="lose" />
-                </div>
-              </div>
-              <div className="flex h-3 overflow-hidden rounded-full bg-[#2a2f37]">
-                <div className="bg-emerald-500 transition-[width] duration-300" style={{ width: `${(agg.win / agg.trials) * 100}%` }} />
-                <div className="bg-amber-400 transition-[width] duration-300" style={{ width: `${(agg.tie / agg.trials) * 100}%` }} />
-                <div className="bg-rose-600 transition-[width] duration-300" style={{ width: `${(agg.lose / agg.trials) * 100}%` }} />
-              </div>
-              <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                Equity counts a chop as half a win. {fhOverFlush ? 'Full house outranks a flush here.' : 'Flush outranks a full house here.'} Wild count breaks ties
-                inside a category before card strength does.
-              </p>
-            </>
-          )}
-        </Panel>
-
-        {heroView && (
-          <Panel title="Your best five right now" hint="Chosen by the showdown order: category, then fewest wilds, then strength, then kickers.">
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="flex gap-2">
-                {heroView.final.map((c, i) => (
-                  <CardFace
-                    key={i}
-                    card={c}
-                    size="md"
-                    wild={heroView.wildFlags[i]}
-                    printed={heroView.wildFlags[i] ? heroView.printed[i] : undefined}
-                  />
-                ))}
-              </div>
-              <div className="min-w-[180px]">
-                <div className="text-lg font-semibold text-white">{handName(heroView)}</div>
-                <div className="text-xs text-slate-400">
-                  {heroView.wilds === 0 ? 'no wilds used' : `${heroView.wilds} wild${heroView.wilds === 1 ? '' : 's'} used`}
-                </div>
-                {wildNotes(heroView).length > 0 && (
-                  <ul className="mt-1.5 space-y-0.5 text-[11px] text-amber-300/90">
-                    {wildNotes(heroView).map((n) => (
-                      <li key={n.slot}>• {n.text}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          </Panel>
-        )}
-      </div>
-
-      <div className="space-y-4">
-        <Panel title="Makeup" hint="Which hand the hero actually holds when the money goes in.">
-          {histSorted.length === 0 && <p className="text-xs text-slate-500">No sample yet.</p>}
-          <div className="space-y-2">
-            {histSorted.map((h) => (
-              <Bar
-                key={h.i}
-                pct={h.share * 100}
-                tone={h.i >= 9 ? 'amber' : h.i >= 6 ? 'emerald' : 'sky'}
-                label={
-                  <>
-                    <span className="text-slate-300">{CATEGORY_LABELS[h.i]}</span>
-                    <span className="tnum text-slate-400">{pct(h.share, 1)}</span>
-                  </>
-                }
-              />
-            ))}
-          </div>
-        </Panel>
-
-        <Panel title="Opponents" hint="Leave a seat blank and it is dealt at random.">
-          <div className="space-y-3">
-            {Array.from({ length: Math.max(0, Math.min(3, players - 1)) }, (_, i) => (
-              <div key={i}>
-                <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Villain {i + 1}</div>
-                <div className="flex gap-2">
-                  {[0, 1].map((j) => (
-                    <CardSlot
-                      key={j}
-                      size="sm"
-                      card={known[i][j]}
-                      selected={pick?.zone === 'known' && pick.a === i && pick.b === j}
-                      onClick={() => setPick({ zone: 'known', a: i, b: j })}
-                      onClear={() =>
-                        setKnown((k) => {
-                          const n = k.map((h) => [...h]);
-                          n[i][j] = null;
-                          return n;
-                        })
-                      }
-                    />
+                <div className="flex items-end gap-2">
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <div key={i} className={cx(i === 3 && 'ml-2')}>
+                      <CardSlot
+                        size="md"
+                        card={board[i]}
+                        selected={pick?.zone === 'board' && pick.a === i}
+                        onClick={() => {
+                          if (i > 0 && board[i - 1] === null && board.filter(Boolean).length < i) return;
+                          setPick({ zone: 'board', a: i });
+                        }}
+                        onClear={() => clearBoardFrom(i)}
+                      />
+                      <div className="mt-1 text-center text-[9px] uppercase tracking-wide text-slate-600">{boardLabels[i]}</div>
+                    </div>
                   ))}
                 </div>
+                <CardInput
+                  cards={board}
+                  max={5}
+                  used={without(...board)}
+                  onSet={setBoardCards}
+                  placeholder="or type the board: Ah Kd 7c 2s 9h"
+                  className="mt-1 max-w-sm"
+                />
               </div>
-            ))}
-            {players > 4 && <p className="text-[11px] text-slate-600">Only the first three opponents can be pinned; the rest stay random.</p>}
-          </div>
-        </Panel>
+              <div className="hidden lg:block" />
+              <div className="hidden lg:block" />
+            </div>
 
-        <Panel title="Same question, native tool">
-          <p className="mb-2 text-[11px] leading-relaxed text-slate-500">
-            Every number here can be reproduced with the calculator that shipped with the rulebook.
-          </p>
-          <code className="block break-words rounded-md border border-[#2a2f37] bg-[#121417] px-2.5 py-2 text-[11px] leading-relaxed text-emerald-300">{cmd}</code>
-          <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
-            The native tool is still on the printed ladder; add -c only when you want flush above full house.
-          </p>
-        </Panel>
-      </div>
+            {/* Then one row per seat: hero first. */}
+            {Array.from({ length: players }, (_, i) => {
+              const isHero = i === 0;
+              const hole: Hole = isHero ? hero : known[i - 1] ?? [null, null];
+              const stats: SeatStats | undefined = seats[i];
+              const eq = seatEquity(stats);
+              const t = stats ? stats.win + stats.tie + stats.lose : 0;
+              const hist = stats && t > 0 ? stats.hist.map((n, c) => ({ c, share: n / t })).sort((a, b) => b.share - a.share) : [];
+              const view = seatViews[i];
+              const out = outs?.[i];
+              const pinnedHere = isHero || (i - 1 < pinned.length);
+              return (
+                <div
+                  key={i}
+                  className={cx(
+                    columns,
+                    'items-start border-b border-[#232830] py-3 last:border-b-0',
+                    isHero && 'bg-white/[0.02]',
+                  )}
+                >
+                  {/* hole cards */}
+                  <div>
+                    <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider">
+                      <span className={isHero ? 'text-emerald-300' : 'text-slate-500'}>{isHero ? 'You' : `Villain ${i}`}</span>
+                      {!isHero && !pinnedHere && <span className="font-normal normal-case tracking-normal text-slate-600">random</span>}
+                    </div>
+                    <div className="flex gap-2">
+                      {[0, 1].map((j) => (
+                        <CardSlot
+                          key={j}
+                          size={isHero ? 'lg' : 'sm'}
+                          card={hole[j]}
+                          selected={pick?.zone === (isHero ? 'hero' : 'known') && pick.a === (isHero ? j : i - 1) && pick.b === j}
+                          onClick={() => setPick(isHero ? { zone: 'hero', a: j } : { zone: 'known', a: i - 1, b: j })}
+                          onClear={() => {
+                            if (isHero) {
+                              setHero((h) => {
+                                const n: Hole = [...h];
+                                n[j] = null;
+                                return n;
+                              });
+                            } else {
+                              setKnown((k) => k.map((h, q) => (q === i - 1 ? (h.map((c, r) => (r === j ? null : c)) as Hole) : h)));
+                            }
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <CardInput
+                      cards={hole}
+                      max={2}
+                      used={without(...hole)}
+                      onSet={(cards) => (isHero ? setHeroCards(cards) : setKnownCards(i - 1, cards))}
+                      placeholder={isHero ? 'As Kh' : 'Ks Qd'}
+                      className="max-w-[120px]"
+                    />
+                  </div>
+
+                  {/* equity and result */}
+                  <div>
+                    {isHero ? (
+                      <>
+                        {!heroComplete && <p className="py-4 text-sm text-slate-500">Pick two hole cards and the equity appears here, live.</p>}
+                        {heroComplete && agg?.error && <p className="py-2 text-sm text-rose-300">{agg.error}</p>}
+                        {heroComplete && !agg && <p className="py-2 text-sm text-slate-500">Dealing…</p>}
+                        {heroStats && t > 0 && (
+                          <>
+                            <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+                              <div>
+                                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Equity</div>
+                                <div className="tnum text-4xl font-semibold leading-none text-white">
+                                  {(eq * 100).toFixed(2)}
+                                  <span className="ml-1 text-xl text-slate-500">%</span>
+                                </div>
+                                <div className="mt-1 text-[11px] text-slate-500">
+                                  {t.toLocaleString()} trials{agg ? ` · ${agg.ms} ms` : ''}
+                                  {!exact && ` · ±${(margin * 100).toFixed(2)} pts`}
+                                  {exact && ' · every opposing hand counted'}
+                                </div>
+                              </div>
+                              <div className="grid grid-cols-3 gap-2">
+                                <Stat label="Win" value={pct(heroStats.win / t, 1)} tone="win" />
+                                <Stat label="Chop" value={pct(heroStats.tie / t, 1)} tone="tie" />
+                                <Stat label="Lose" value={pct(heroStats.lose / t, 1)} tone="lose" />
+                              </div>
+                            </div>
+                            <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-[#2a2f37]">
+                              <div className="bg-emerald-500 transition-[width] duration-300" style={{ width: `${(heroStats.win / t) * 100}%` }} />
+                              <div className="bg-amber-400 transition-[width] duration-300" style={{ width: `${(heroStats.tie / t) * 100}%` }} />
+                              <div className="bg-rose-600 transition-[width] duration-300" style={{ width: `${(heroStats.lose / t) * 100}%` }} />
+                            </div>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex items-baseline gap-2">
+                          <span className="tnum text-2xl font-semibold leading-none text-white">{(eq * 100).toFixed(1)}</span>
+                          <span className="text-xs text-slate-500">% equity</span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-x-3 text-[11px]">
+                          <span className="tnum text-emerald-300">W {stats ? pct(stats.win / Math.max(1, t), 1) : '—'}</span>
+                          <span className="tnum text-amber-300">C {stats ? pct(stats.tie / Math.max(1, t), 1) : '—'}</span>
+                          <span className="tnum text-rose-300">L {stats ? pct(stats.lose / Math.max(1, t), 1) : '—'}</span>
+                        </div>
+                        <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-[#2a2f37]">
+                          {stats && t > 0 && (
+                            <>
+                              <div className="bg-emerald-500" style={{ width: `${(stats.win / t) * 100}%` }} />
+                              <div className="bg-amber-400" style={{ width: `${(stats.tie / t) * 100}%` }} />
+                              <div className="bg-rose-600" style={{ width: `${(stats.lose / t) * 100}%` }} />
+                            </>
+                          )}
+                        </div>
+                      </>
+                    )}
+                    <div className="mt-1.5 text-[11px] leading-snug text-slate-500">
+                      {view ? (
+                        <>
+                          <span className="text-slate-300">{handName(view)}</span>
+                          <span className="text-slate-600"> · </span>
+                          <span className={view.wilds > 0 ? 'text-amber-300/90' : 'text-slate-500'}>{wildCountLabel(view.wilds)}</span>
+                        </>
+                      ) : (
+                        <span className="text-slate-600">{hole[0] !== null && hole[1] !== null ? 'Board not out yet' : 'Unseen hand'}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* outs */}
+                  <div>
+                    <OutsCell out={out} ready={!!everyHandPinned} boardLen={boardCards.length} />
+                  </div>
+
+                  {/* distribution */}
+                  <div title={hist.map((h) => `${CATEGORY_LABELS[h.c]} ${pct(h.share, 1)}`).join(' · ')}>
+                    {hist.length === 0 && <span className="text-[11px] text-slate-600">—</span>}
+                    <div className="space-y-1">
+                      {hist.slice(0, 6).map((h) => (
+                        <div key={h.c}>
+                          <div className="flex items-baseline justify-between gap-2 text-[10px] leading-tight">
+                            <span className="truncate text-slate-400">{CATEGORY_LABELS[h.c]}</span>
+                            <span className="tnum shrink-0 text-slate-500">{pct(h.share, 1)}</span>
+                          </div>
+                          <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-[#2a2f37]">
+                            <div
+                              className={cx(
+                                'h-full rounded-full',
+                                toneOf(h.c) === 'amber' ? 'bg-amber-400' : toneOf(h.c) === 'emerald' ? 'bg-emerald-500' : 'bg-sky-500',
+                              )}
+                              style={{ width: `${Math.max(1, h.share * 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-[#2a2f37] pt-3">
+          <Btn size="sm" onClick={dealRandom}>
+            Deal random
+          </Btn>
+          <Btn
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setHero([null, null]);
+              setBoard([null, null, null, null, null]);
+              setKnown(blankKnown());
+              setAgg(null);
+            }}
+          >
+            Clear
+          </Btn>
+          {gapAfter >= 0 && gapAfter < players - 1 && (
+            <span className="text-[11px] text-amber-300/80">
+              Villain {gapAfter + 1} is random, so hands below it are random too.
+            </span>
+          )}
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            <NumField label="Players" value={players} min={2} max={MAX_SEATS} onChange={(n) => setPlayers(Math.max(2, Math.min(MAX_SEATS, Math.round(n))))} width="w-16" />
+            <NumField
+              label="Trials"
+              value={trials}
+              min={2000}
+              max={400000}
+              step={2000}
+              onChange={(n) => setTrials(Math.max(2000, Math.min(400000, Math.round(n))))}
+              width="w-24"
+            />
+            <div>
+              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Ladder</div>
+              <Segmented
+                value={fhOverFlush ? 'fh' : 'fl'}
+                onChange={(v) => setFhOverFlush(v === 'fh')}
+                options={[
+                  { value: 'fh', label: 'FH > flush', title: 'Your ladder: full house outranks a flush' },
+                  { value: 'fl', label: 'Flush > FH', title: 'Printed rulebook order: flush outranks a full house' },
+                ]}
+              />
+            </div>
+          </div>
+        </div>
+      </Panel>
+
+      <Panel title="Same question, native tool">
+        <p className="mb-2 text-[11px] leading-relaxed text-slate-500">Every number here can be reproduced with the calculator that shipped with the rulebook.</p>
+        <code className="block break-words rounded-md border border-[#2a2f37] bg-[#121417] px-2.5 py-2 text-[11px] leading-relaxed text-emerald-300">{cmd}</code>
+        <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
+          The native tool is still on the printed ladder; add -c only when you want flush above full house. Outs are worked out in the page: one card, every hand, no further cards.
+        </p>
+      </Panel>
 
       {pick && <CardPicker used={used} title="Pick a card" onPick={(c) => place(pick, c)} onClose={() => setPick(null)} />}
+    </div>
+  );
+}
+
+function OutsCell({ out, ready, boardLen }: { out?: SeatOuts; ready: boolean; boardLen: number }) {
+  if (!ready) return <span className="text-[11px] leading-snug text-slate-600">Pin every hand to count outs</span>;
+  if (!out) return <span className="text-[11px] text-slate-600">{boardLen < 3 ? 'Deal the flop' : '—'}</span>;
+  if (out.note) return <span className="text-[11px] leading-snug text-slate-600">{out.note}</span>;
+  if (!out.behind) return <Tag tone={out.level ? 'sky' : 'emerald'}>{out.level ? 'level' : 'ahead'}</Tag>;
+  return (
+    <div>
+      <div className="text-[11px] text-slate-400">
+        <span className="tnum text-lg font-semibold text-white">{out.clean.length}</span> outs
+        {out.chop.length > 0 && <span className="text-slate-500"> · {out.chop.length} chop</span>}
+      </div>
+      <div className="mt-1 flex flex-wrap gap-1">
+        {out.clean.map((c) => (
+          <CardFace key={c} card={c} size="xs" />
+        ))}
+      </div>
+      {out.clean.length === 0 && <div className="text-[11px] text-rose-300/80">drawing dead to win</div>}
     </div>
   );
 }
