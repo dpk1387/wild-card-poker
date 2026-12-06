@@ -405,7 +405,7 @@ export default function TableScreen() {
                                 <Stat label="Lose" value={pct(heroStats.lose / t, 1)} tone="lose" />
                               </div>
                             </div>
-                            <div className={cx('mt-3 flex h-3 overflow-hidden rounded-full bg-[#2a2f37]', holeN >= 3 ? 'max-w-[200px]' : 'max-w-[420px]')}>
+                            <div className={cx('mt-3 flex h-3 overflow-hidden rounded-full bg-[#2a2f37]', holeN >= 3 ? 'ml-auto max-w-[200px]' : 'max-w-[420px]')}>
                               <div className="bg-emerald-500 transition-[width] duration-300" style={{ width: `${(heroStats.win / t) * 100}%` }} />
                               <div className="bg-amber-400 transition-[width] duration-300" style={{ width: `${(heroStats.tie / t) * 100}%` }} />
                               <div className="bg-rose-600 transition-[width] duration-300" style={{ width: `${(heroStats.lose / t) * 100}%` }} />
