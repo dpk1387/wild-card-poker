@@ -1,56 +1,62 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Card, cardToString } from '../engine/cards';
+import { Card, cardToString, orderHole } from '../engine/cards';
 import { Aggregate, RunHandle, isExact, runEquity, seatEquity } from '../engine/equityPool';
 import { SeatStats } from '../engine/equity';
-import { bestHand, setLadder, CATEGORY_LABELS } from '../engine/evaluate';
+import { setLadder, CATEGORY_LABELS } from '../engine/evaluate';
 import { handName, wildCountLabel } from '../engine/naming';
 import { SeatOuts, computeOuts } from '../engine/outs';
+import { Variant, evalHole, holeCount } from '../engine/variant';
 import { CardFace, CardSlot } from '../components/CardView';
 import { CardPicker } from '../components/CardPicker';
 import { CardInput } from '../components/CardInput';
 import { Btn, NumField, Panel, Segmented, Stat, Tag, cx, pct } from '../components/ui';
 
 type Slot = { zone: 'hero' | 'board' | 'known'; a: number; b?: number };
-type Hole = [Card | null, Card | null];
+/** Two hole cards, or three in Super Hold'em; null marks an empty slot. */
+type Hole = Array<Card | null>;
 
 const MAX_SEATS = 9;
-const blankKnown = (): Hole[] => Array.from({ length: MAX_SEATS - 1 }, () => [null, null] as Hole);
+const emptyHole = (n: number): Hole => Array.from({ length: n }, () => null);
+const emptyHoles = (n: number): Hole[] => Array.from({ length: MAX_SEATS - 1 }, () => emptyHole(n));
+const full = (h: Hole): h is Card[] => h.length > 0 && h.every((c) => c !== null);
 const toneOf = (cat: number): 'amber' | 'emerald' | 'sky' => (cat >= 9 ? 'amber' : cat >= 6 ? 'emerald' : 'sky');
 
 export default function TableScreen() {
-  const [hero, setHero] = useState<Hole>([null, null]);
+  const [variant, setVariant] = useState<Variant>('nlh');
+  const holeN = holeCount(variant);
+  const [hero, setHero] = useState<Hole>(() => emptyHole(2));
   const [board, setBoard] = useState<Array<Card | null>>([null, null, null, null, null]);
   const [players, setPlayers] = useState(2);
   const [trials, setTrials] = useState(10000);
   const [fhOverFlush, setFhOverFlush] = useState(true);
-  const [known, setKnown] = useState<Hole[]>(blankKnown);
+  const [known, setKnown] = useState<Hole[]>(() => emptyHoles(2));
   const [pick, setPick] = useState<Slot | null>(null);
   const [agg, setAgg] = useState<Aggregate | null>(null);
   const [running, setRunning] = useState(false);
   const runRef = useRef<RunHandle | null>(null);
 
   const boardCards = useMemo(() => board.filter((c): c is Card => c !== null), [board]);
-  const heroComplete = hero[0] !== null && hero[1] !== null;
+  const heroComplete = hero.length === holeN && full(hero);
 
   // Pinned hands only count as a run of complete seats from the top: a gap is
   // dealt at random, so hands below it would sit in the wrong seats.
   const pinned = useMemo(() => {
-    const out: Array<[Card, Card]> = [];
+    const out: Card[][] = [];
     for (let i = 0; i < players - 1; i++) {
       const h = known[i];
-      if (!h || h[0] === null || h[1] === null) break;
-      out.push([h[0], h[1]]);
+      if (!h || h.length !== holeN || !full(h)) break;
+      out.push(h);
     }
     return out;
-  }, [known, players]);
+  }, [known, players, holeN]);
   const everyHandPinned = heroComplete && pinned.length === players - 1;
   const gapAfter = useMemo(() => {
     for (let i = 0; i < players - 1; i++) {
       const h = known[i];
-      if (!h || h[0] === null || h[1] === null) return i;
+      if (!h || h.length !== holeN || !full(h)) return i;
     }
     return -1;
-  }, [known, players]);
+  }, [known, players, holeN]);
 
   const used = useMemo(() => {
     const s = new Set<Card>();
@@ -77,7 +83,7 @@ export default function TableScreen() {
     const t = window.setTimeout(() => {
       setRunning(true);
       runRef.current = runEquity(
-        { hero: hero as [Card, Card], board: boardCards, players, known: pinned, trials, fhOverFlush },
+        { hero: hero as Card[], board: boardCards, players, known: pinned, trials, fhOverFlush, variant },
         (a, done) => {
           setAgg(a);
           if (done) setRunning(false);
@@ -88,7 +94,7 @@ export default function TableScreen() {
       window.clearTimeout(t);
       runRef.current?.cancel();
     };
-  }, [hero, boardCards, players, trials, fhOverFlush, pinned, heroComplete]);
+  }, [hero, boardCards, players, trials, fhOverFlush, pinned, heroComplete, variant]);
 
   const seats = agg?.seats ?? [];
   const heroStats = seats[0];
@@ -100,18 +106,16 @@ export default function TableScreen() {
   const seatViews = useMemo(() => {
     setLadder(fhOverFlush);
     return Array.from({ length: players }, (_, i) => {
-      const hole: Hole = i === 0 ? hero : known[i - 1] ?? [null, null];
-      if (hole[0] === null || hole[1] === null) return null;
-      const cards = [hole[0], hole[1], ...boardCards];
-      if (cards.length < 5) return null;
-      return bestHand(cards, cards.length, 0b0000011, false);
+      const hole: Hole = i === 0 ? hero : known[i - 1] ?? emptyHole(holeN);
+      if (hole.length !== holeN || !full(hole)) return null;
+      return evalHole(hole, boardCards, variant);
     });
-  }, [hero, known, boardCards, players, fhOverFlush]);
+  }, [hero, known, boardCards, players, fhOverFlush, variant, holeN]);
 
   const outs = useMemo(() => {
     if (!everyHandPinned || boardCards.length < 3) return null;
-    return computeOuts([hero as [Card, Card], ...pinned], boardCards, fhOverFlush);
-  }, [everyHandPinned, hero, pinned, boardCards, fhOverFlush]);
+    return computeOuts([hero as Card[], ...pinned], boardCards, fhOverFlush, variant);
+  }, [everyHandPinned, hero, pinned, boardCards, fhOverFlush, variant]);
 
   const cmd = [
     'wild_equity',
@@ -127,14 +131,25 @@ export default function TableScreen() {
 
   const clearBoardFrom = (i: number) => setBoard((b) => b.map((c, j) => (j >= i ? null : c)));
 
+  /** A different game means a different number of hole cards. */
+  const chooseVariant = (v: Variant) => {
+    if (v === variant) return;
+    const n = holeCount(v);
+    setVariant(v);
+    setHero(emptyHole(n));
+    setKnown(emptyHoles(n));
+    setPick(null);
+    setAgg(null);
+  };
+
   const setHeroCards = (cards: Card[]) => {
-    setHero([cards[0] ?? null, cards[1] ?? null]);
+    setHero(Array.from({ length: holeN }, (_, i) => cards[i] ?? null));
   };
   const setBoardCards = (cards: Card[]) => {
     setBoard([0, 1, 2, 3, 4].map((i) => cards[i] ?? null));
   };
   const setKnownCards = (i: number, cards: Card[]) => {
-    setKnown((k) => k.map((h, j) => (j === i ? ([cards[0] ?? null, cards[1] ?? null] as Hole) : h)));
+    setKnown((k) => k.map((h, j) => (j === i ? Array.from({ length: holeN }, (_, q) => cards[q] ?? null) : h)));
   };
 
   const place = (slot: Slot, card: Card) => {
@@ -152,7 +167,7 @@ export default function TableScreen() {
         return n;
       });
     } else {
-      setKnown((k) => k.map((h, j) => (j !== slot.a ? h : (h.map((c, q) => (q === (slot.b ?? 0) ? card : c)) as Hole))));
+      setKnown((k) => k.map((h, j) => (j !== slot.a ? h : h.map((c, q) => (q === (slot.b ?? 0) ? card : c)))));
     }
     setPick(null);
   };
@@ -170,10 +185,10 @@ export default function TableScreen() {
   };
 
   const dealRandom = () => {
-    const cards = draw(7, used);
-    setHero([cards[0], cards[1]]);
-    setBoard([cards[2], cards[3], cards[4], null, null]);
-    setKnown(blankKnown());
+    const cards = draw(holeN + 3, used);
+    setHero(orderHole(cards.slice(0, holeN)));
+    setBoard([cards[holeN], cards[holeN + 1], cards[holeN + 2], null, null]);
+    setKnown(emptyHoles(holeN));
   };
 
   /** Deal the rest of the flop, else the turn, else the river. */
@@ -192,9 +207,8 @@ export default function TableScreen() {
   };
 
   const dealSeat = (i: number) => {
-    const cur: Hole = i === 0 ? hero : known[i - 1] ?? [null, null];
-    const [a, b] = draw(2, without(cur[0], cur[1]));
-    const hole: Hole = [a, b];
+    const cur: Hole = i === 0 ? hero : known[i - 1] ?? emptyHole(holeN);
+    const hole: Hole = orderHole(draw(holeN, without(...cur)));
     if (i === 0) setHero(hole);
     else setKnown((k) => k.map((h, j) => (j === i - 1 ? hole : h)));
   };
@@ -208,7 +222,15 @@ export default function TableScreen() {
         title="Table"
         hint="One row per hand: board on top, then a row for each seat. Hole cards or type them."
         right={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented
+              value={variant}
+              onChange={(v) => chooseVariant(v === 'super' ? 'super' : 'nlh')}
+              options={[
+                { value: 'nlh', label: "Hold'em", title: 'Two hole cards' },
+                { value: 'super', label: "Super Hold'em", title: 'Three hole cards, use one, two or all three' },
+              ]}
+            />
             {exact && <Tag tone="sky">exact</Tag>}
             {running && <Tag tone="amber">running</Tag>}
           </div>
@@ -289,9 +311,9 @@ export default function TableScreen() {
                       <span className={isHero ? 'text-emerald-300' : 'text-slate-500'}>{isHero ? 'You' : `Villain ${i}`}</span>
                       {!isHero && !pinnedHere && <span className="font-normal normal-case tracking-normal text-slate-600">random</span>}
                     </div>
-                    <div className="flex items-start gap-2">
+                    <div>
                       <div className="flex gap-2">
-                      {[0, 1].map((j) => (
+                      {Array.from({ length: holeN }, (_, j) => (
                         <CardSlot
                           key={j}
                           size={isHero ? 'lg' : 'sm'}
@@ -312,25 +334,35 @@ export default function TableScreen() {
                         />
                       ))}
                       </div>
-                      <Btn size="sm" variant="ghost" onClick={() => dealSeat(i)} title="Deal two random cards for this seat">
-                        Deal
-                      </Btn>
-                    </div>
                     <CardInput
                       cards={hole}
-                      max={2}
+                      max={holeN}
                       used={without(...hole)}
                       onSet={(cards) => (isHero ? setHeroCards(cards) : setKnownCards(i - 1, cards))}
-                      placeholder={isHero ? 'As Kh' : 'Ks Qd'}
-                      className="max-w-[120px]"
+                      placeholder={isHero ? (holeN === 2 ? 'As Kh' : 'As Kh Qd') : holeN === 2 ? 'Ks Qd' : 'Ks Qd Jc'}
+                      className="mt-2 max-w-[150px]"
                     />
+                    <Btn
+                      size="sm"
+                      variant="ghost"
+                      className="mt-1"
+                      onClick={() => dealSeat(i)}
+                      title={holeN === 2 ? 'Deal two random cards for this seat' : 'Deal three random cards for this seat'}
+                    >
+                      Deal
+                    </Btn>
+                    </div>
                   </div>
 
                   {/* equity and result */}
                   <div>
                     {isHero ? (
                       <>
-                        {!heroComplete && <p className="py-4 text-sm text-slate-500">Pick two hole cards and the equity appears here, live.</p>}
+                        {!heroComplete && (
+                          <p className="py-4 text-sm text-slate-500">
+                            Pick {holeN === 2 ? 'both' : 'all three'} hole cards and the equity appears here, live.
+                          </p>
+                        )}
                         {heroComplete && agg?.error && <p className="py-2 text-sm text-rose-300">{agg.error}</p>}
                         {heroComplete && !agg && <p className="py-2 text-sm text-slate-500">Dealing…</p>}
                         {heroStats && t > 0 && (
@@ -392,14 +424,20 @@ export default function TableScreen() {
                           <span className={view.wilds > 0 ? 'text-amber-300/90' : 'text-slate-500'}>{wildCountLabel(view.wilds)}</span>
                         </>
                       ) : (
-                        <span className="text-slate-600">{hole[0] !== null && hole[1] !== null ? 'Board not out yet' : 'Unseen hand'}</span>
+                        <span className="text-slate-600">{hole.length === holeN && full(hole) ? 'Board not out yet' : 'Unseen hand'}</span>
                       )}
                     </div>
                   </div>
 
                   {/* outs */}
                   <div>
-                    <OutsCell out={out} ready={!!everyHandPinned} boardLen={boardCards.length} />
+                    <OutsCell
+                      out={out}
+                      ready={!!everyHandPinned}
+                      boardLen={boardCards.length}
+                      won={stats && t > 0 ? stats.win / t : 0}
+                      chopped={stats && t > 0 ? stats.tie / t : 0}
+                    />
                   </div>
 
                   {/* distribution */}
@@ -439,9 +477,9 @@ export default function TableScreen() {
             size="sm"
             variant="ghost"
             onClick={() => {
-              setHero([null, null]);
+              setHero(emptyHole(holeN));
               setBoard([null, null, null, null, null]);
-              setKnown(blankKnown());
+              setKnown(emptyHoles(holeN));
               setAgg(null);
             }}
           >
@@ -480,7 +518,13 @@ export default function TableScreen() {
 
       <Panel title="Same question, native tool">
         <p className="mb-2 text-[11px] leading-relaxed text-slate-500">Every number here can be reproduced with the calculator that shipped with the rulebook.</p>
-        <code className="block break-words rounded-md border border-[#2a2f37] bg-[#121417] px-2.5 py-2 text-[11px] leading-relaxed text-emerald-300">{cmd}</code>
+        {variant === 'nlh' ? (
+          <code className="block break-words rounded-md border border-[#2a2f37] bg-[#121417] px-2.5 py-2 text-[11px] leading-relaxed text-emerald-300">{cmd}</code>
+        ) : (
+          <p className="text-[11px] leading-relaxed text-slate-400">
+            The shipped calculator deals two hole cards, so there is no command line for Super Hold'em. The numbers above come from the page's own engine, which applies 10.2's one-wild, one-bug cap.
+          </p>
+        )}
         <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
           The native tool is still on the printed ladder; add -c only when you want flush above full house. Outs are worked out in the page: one card, every hand, no further cards.
         </p>
@@ -491,12 +535,26 @@ export default function TableScreen() {
   );
 }
 
-function OutsCell({ out, ready, boardLen }: { out?: SeatOuts; ready: boolean; boardLen: number }) {
+function OutsCell({
+  out,
+  ready,
+  boardLen,
+  won,
+  chopped,
+}: {
+  out?: SeatOuts;
+  ready: boolean;
+  boardLen: number;
+  won: number;
+  chopped: number;
+}) {
   if (!ready) return <span className="text-[11px] leading-snug text-slate-600">Pin every hand to count outs</span>;
   if (!out) return <span className="text-[11px] text-slate-600">{boardLen < 3 ? 'Deal the flop' : '—'}</span>;
   if (out.note) return <span className="text-[11px] leading-snug text-slate-600">{out.note}</span>;
   if (!out.behind) return <Tag tone={out.level ? 'sky' : 'emerald'}>{out.level ? 'level' : 'ahead'}</Tag>;
-  const dead = out.clean.length === 0 && out.chop.length === 0;
+  // No single card helps, but runner-runner still can: that is not dead.
+  const dry = out.clean.length === 0 && out.chop.length === 0;
+  const dead = dry && won === 0 && chopped === 0;
   return (
     <div>
       <div className="text-[11px] text-slate-400">
@@ -526,8 +584,11 @@ function OutsCell({ out, ready, boardLen }: { out?: SeatOuts; ready: boolean; bo
         </div>
       )}
       {dead && <div className="text-[11px] text-rose-300/80">drawing dead to win</div>}
-      {!dead && out.clean.length === 0 && (
+      {dry && !dead && won === 0 && (
         <div className="text-[11px] text-amber-300/80">only a chop is live</div>
+      )}
+      {dry && !dead && won > 0 && (
+        <div className="text-[11px] text-slate-500">needs runner-runner</div>
       )}
     </div>
   );

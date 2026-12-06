@@ -3,8 +3,9 @@
 // further card, puts the seat level with or ahead of the current best hand.
 
 import { Card, FULL_DECK } from './cards';
-import { bestHand, HandView, setLadder } from './evaluate';
+import { HandView, setLadder } from './evaluate';
 import { compareHands } from './naming';
+import { Variant, evalHole } from './variant';
 
 export interface SeatOuts {
   /** The seat is not already level with or ahead of the best hand. */
@@ -26,9 +27,10 @@ const EMPTY = (note: string): SeatOuts => ({ behind: false, clean: [], chop: [],
  * known: outs against unseen random hands are not a fixed set of cards.
  */
 export function computeOuts(
-  hands: Array<[Card, Card]>,
+  hands: Card[][],
   board: Card[],
   fhOverFlush: boolean,
+  variant: Variant = 'nlh',
 ): SeatOuts[] {
   if (board.length >= 5) return hands.map(() => EMPTY('River dealt — no cards to come'));
   if (board.length < 3) return hands.map(() => EMPTY('Deal the flop to count outs'));
@@ -40,9 +42,8 @@ export function computeOuts(
   for (const c of board) dead.add(c);
 
   const viewOf = (seat: number, extra: number): HandView | null => {
-    const cards = [hands[seat][0], hands[seat][1], ...board];
-    if (extra >= 0) cards.push(extra);
-    return bestHand(cards, cards.length, 0b0000011, false);
+    const extraBoard = extra >= 0 ? [...board, extra] : board;
+    return evalHole(hands[seat], extraBoard, variant);
   };
 
   const nowBest = (): { best: number; level: boolean[] } => {

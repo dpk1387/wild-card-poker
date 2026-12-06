@@ -2,16 +2,19 @@
 // thread; the worker pool in src/workers slices a run into chunks.
 
 import { Card, FULL_DECK } from './cards';
-import { bestHand, HandView, setLadder } from './evaluate';
+import { HandView, setLadder } from './evaluate';
 import { compareHands } from './naming';
+import { Variant, evalHole, holeCount } from './variant';
 
 export interface SimSpec {
-  hero: [Card, Card];
+  /** Two hole cards, or three in Super Hold'em. */
+  hero: Card[];
   board: Card[];
   /** Total players at the table, hero included. */
   players: number;
   /** Opponent hands that are known exactly (they are not re-dealt). */
-  known: Array<[Card, Card]>;
+  known: Card[][];
+  variant: Variant;
   trials: number;
   seed: number;
   fhOverFlush: boolean;
@@ -41,6 +44,9 @@ export const emptySeats = (n: number): SeatStats[] =>
 export function validate(spec: Omit<SimSpec, 'trials' | 'seed'>): string | null {
   const used = new Set<number>();
   const all = [...spec.hero, ...spec.board, ...spec.known.flat()];
+  const holeN = holeCount(spec.variant);
+  if (spec.hero.length !== holeN) return holeN === 2 ? 'Pick both hole cards.' : 'Pick all three hole cards.';
+  if (spec.known.some((h) => h.length !== holeN)) return 'A pinned hand has the wrong number of cards.';
   if (spec.hero.some((c) => c < 0 || c > 51)) return 'Pick both hole cards.';
   for (const c of all) {
     if (used.has(c)) return 'The same card is used twice.';
@@ -50,7 +56,7 @@ export function validate(spec: Omit<SimSpec, 'trials' | 'seed'>): string | null 
   if (spec.players < 2 || spec.players > 9) return 'The table is 2 to 9 players.';
   if (spec.players > 2 + spec.known.length + 8) return 'Too many players.';
   if (spec.known.length > spec.players - 1) return 'More known hands than opponents.';
-  const need = 5 - spec.board.length + 2 * (spec.players - 1 - spec.known.length);
+  const need = 5 - spec.board.length + holeN * (spec.players - 1 - spec.known.length);
   if (need > 52 - used.size) return 'Not enough cards left in the deck.';
   return null;
 }
@@ -82,7 +88,8 @@ export function simulate(spec: SimSpec, onProgress?: (p: SimPartial) => boolean)
 
   const needBoard = 5 - spec.board.length;
   const needOpp = spec.players - 1 - spec.known.length;
-  const draw = needBoard + 2 * needOpp;
+  const holeN = spec.hero.length;
+  const draw = needBoard + holeN * needOpp;
 
   const out: SimPartial = {
     trials: 0,
@@ -94,7 +101,7 @@ export function simulate(spec: SimSpec, onProgress?: (p: SimPartial) => boolean)
   const total = exact ? 1 : spec.trials;
   const rand = rng32(spec.seed);
   const board: Card[] = new Array(5);
-  const seatCards: Card[][] = Array.from({ length: spec.players }, () => new Array(7));
+  const seatCards: Card[][] = Array.from({ length: spec.players }, () => new Array(holeN + 5));
   const views: Array<HandView | null> = new Array(spec.players).fill(null);
   const share: boolean[] = new Array(spec.players).fill(false);
 
@@ -111,24 +118,18 @@ export function simulate(spec: SimSpec, onProgress?: (p: SimPartial) => boolean)
     for (let i = 0; i < needBoard; i++) board[i] = deck[i];
     for (let i = needBoard; i < 5; i++) board[i] = spec.board[i - needBoard];
 
-    seatCards[0][0] = spec.hero[0];
-    seatCards[0][1] = spec.hero[1];
+    for (let i = 0; i < holeN; i++) seatCards[0][i] = spec.hero[i];
     let next = needBoard;
     for (let p = 1; p < spec.players; p++) {
-      if (p - 1 < spec.known.length) {
-        seatCards[p][0] = spec.known[p - 1][0];
-        seatCards[p][1] = spec.known[p - 1][1];
-      } else {
-        seatCards[p][0] = deck[next++];
-        seatCards[p][1] = deck[next++];
-      }
+      const pinned = p - 1 < spec.known.length ? spec.known[p - 1] : null;
+      for (let i = 0; i < holeN; i++) seatCards[p][i] = pinned ? pinned[i] : deck[next++];
     }
 
     let best = -1;
     for (let p = 0; p < spec.players; p++) {
       const cards = seatCards[p];
-      for (let i = 0; i < 5; i++) cards[2 + i] = board[i];
-      const v = bestHand(cards, 7, 0b0000011, false);
+      for (let i = 0; i < 5; i++) cards[holeN + i] = board[i];
+      const v = evalHole(cards.slice(0, holeN), board, spec.variant);
       views[p] = v;
       if (!v) continue;
       if (best < 0 || compareHands(v, views[best] as HandView) > 0) best = p;

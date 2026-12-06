@@ -6,7 +6,8 @@ import OddsScreen from './screens/OddsScreen';
 import RulesScreen from './screens/RulesScreen';
 import { CardFace } from './components/CardView';
 import { makeCard } from './engine/cards';
-import { cx } from './components/ui';
+import { Segmented, cx } from './components/ui';
+import { useSettings } from './settings';
 
 const TABS = [
   { id: 'table', label: 'Table', el: <TableScreen /> },
@@ -29,6 +30,8 @@ export default function App() {
     return TABS.some((t) => t.id === h) ? h : 'table';
   });
   const [showWild, setShowWild] = useState(true);
+  const [showSettings, setShowSettings] = useState(false);
+  const settings = useSettings();
 
   useEffect(() => {
     const onHash = () => {
@@ -88,13 +91,48 @@ export default function App() {
               {t.label}
             </button>
           ))}
-          <button
-            onClick={() => setShowWild((v) => !v)}
-            className="ml-auto rounded-lg px-2.5 py-1.5 text-[11px] text-slate-500 transition hover:text-slate-300"
-          >
-            {showWild ? 'Hide wild card key' : 'Wild card key'}
-          </button>
+          <div className="ml-auto flex items-center gap-1">
+            <button
+              onClick={() => setShowWild((v) => !v)}
+              className="rounded-lg px-2.5 py-1.5 text-[11px] text-slate-500 transition hover:text-slate-300"
+            >
+              {showWild ? 'Hide wild card key' : 'Wild card key'}
+            </button>
+            <button
+              onClick={() => setShowSettings((v) => !v)}
+              title="Display settings"
+              className={cx(
+                'rounded-lg px-2.5 py-1.5 text-[11px] transition',
+                showSettings ? 'bg-[#2a2f37] text-slate-200' : 'text-slate-500 hover:text-slate-300',
+              )}
+            >
+              Settings
+            </button>
+          </div>
         </nav>
+
+        {showSettings && (
+          <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-3 py-2.5">
+            <div>
+              <div className="text-xs font-semibold text-slate-200">Deck colour</div>
+              <div className="text-[11px] leading-snug text-slate-500">Four colour paints diamonds blue and clubs green.</div>
+            </div>
+            <Segmented
+              value={settings.deck}
+              onChange={(v) => settings.setDeck(v === 'four' ? 'four' : 'two')}
+              options={[
+                { value: 'two', label: '2 colour', title: 'Red and black' },
+                { value: 'four', label: '4 colour', title: 'Spades black, hearts red, diamonds blue, clubs green' },
+              ]}
+            />
+            <div className="ml-auto flex items-center gap-2">
+              <CardFace card={makeCard(14, 3)} size="sm" />
+              <CardFace card={makeCard(13, 2)} size="sm" />
+              <CardFace card={makeCard(12, 1)} size="sm" />
+              <CardFace card={makeCard(11, 0)} size="sm" />
+            </div>
+          </div>
+        )}
 
         {showWild && (
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -115,8 +153,8 @@ export default function App() {
         <main>{current.el}</main>
 
         <footer className="pb-2 pt-1 text-[11px] leading-relaxed text-slate-600">
-          Hand evaluation, the wild assignment search and the equity loop all run in your browser on the same rules the C++ counter used. Nothing is stored
-          anywhere.
+          Hand evaluation, the wild assignment search and the equity loop all run in your browser on the same rules the C++ counter used. Nothing leaves the
+          page, and the only thing kept in this browser is your deck-colour choice.
         </footer>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import { Card, RANK_CHARS, SUIT_GLYPHS, isWildRank, rankOf, suitOf } from '../engine/cards';
+import { suitInk, useSettings } from '../settings';
 import { cx } from './ui';
 
 export type CardSize = 'xs' | 'sm' | 'md' | 'lg';
@@ -36,7 +37,7 @@ export function CardFace({
   const s = SIZES[size];
   const rank = rankOf(card);
   const suit = suitOf(card);
-  const red = suit === 1 || suit === 2;
+  const ink = suitInk(suit, useSettings().deck);
   const label = `${RANK_CHARS[rank - 2]}${SUIT_GLYPHS[suit]}`;
   return (
     <button
@@ -47,7 +48,7 @@ export function CardFace({
       className={cx(
         'relative flex shrink-0 select-none flex-col items-center justify-center border bg-white leading-none shadow-sm transition',
         s.box,
-        red ? 'text-rose-600' : 'text-slate-900',
+        ink,
         wild ? 'border-transparent ring-2 ring-amber-400 ring-offset-1 ring-offset-[#1a1e24]' : 'border-black/20',
         selected && 'ring-2 ring-emerald-400 ring-offset-1 ring-offset-[#1a1e24]',
         dim && 'opacity-40 saturate-50',

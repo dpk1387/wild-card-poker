@@ -1,6 +1,7 @@
 // Table-screen checks: outs, per-seat equity bookkeeping, numeric hand names.
-import { Card, makeCard } from '../src/engine/cards';
-import { bestHand, bestPLO, setLadder, FLUSH, FULL_HOUSE, STRAIGHT, TRIPS } from '../src/engine/evaluate';
+import { Card, makeCard, orderHole, parseCards } from '../src/engine/cards';
+import { bestHand, bestPLO, bestSuper, setLadder, FLUSH, FULL_HOUSE, STRAIGHT, TRIPS } from '../src/engine/evaluate';
+import { evalHole, holeCount } from '../src/engine/variant';
 import { computeOuts } from '../src/engine/outs';
 import { simulate } from '../src/engine/equity';
 import { seatEquity } from '../src/engine/equityPool';
@@ -155,6 +156,30 @@ setLadder(true);
   ok(v.clean.length === 0, `no clean outs for the bare 8-7 (${show(v.clean)})`);
   const want = [c(9, 0), c(9, 1), c(9, 2)].sort((a, b) => a - b);
   ok(show([...v.chop].sort((a, b) => a - b)) === show(want), `the three other nines are chop outs (${show(v.chop)})`);
+}
+
+// --- dealt hole cards read high to low --------------------------------
+{
+  const sorted = orderHole(parseCards('2c Kd 7h')!);
+  ok(show(sorted) === show([c(13, 1), c(7, 2), c(2, 0)]), `hole cards sorted high to low (${show(sorted)})`);
+  const tied = orderHole(parseCards('Kh Ks')!);
+  ok(show(tied) === show([c(13, 3), c(13, 2)]), `a rank tie breaks spades first (${show(tied)})`);
+}
+
+// --- Super Hold'em: three hole cards, one wild and one bug ------------
+{
+  ok(holeCount('nlh') === 2 && holeCount('super') === 3, 'Super Hold\'em deals three hole cards');
+  const hole = parseCards('As Kd Qc')!;
+  const board = parseCards('Js Ts 9c 4h 2d')!;
+  const viaSuper = bestSuper(hole, board);
+  const viaBest = bestHand([...hole, ...board], 8, 0b0000111, false, 1, 1);
+  ok(!!viaSuper && !!viaBest && viaSuper.cat === viaBest.cat && viaSuper.tb === viaBest.tb, 'bestSuper matches the eight-card search at cap 1/1');
+  // A K Q J T is only a straight with all three hole cards in play.
+  ok(!!viaSuper && viaSuper.cat === STRAIGHT, `all three hole cards play (cat ${viaSuper?.cat})`);
+  const viaVariant = evalHole(hole, board, 'super');
+  ok(!!viaVariant && viaVariant.cat === viaSuper!.cat && viaVariant.tb === viaSuper!.tb, 'evalHole routes super to bestSuper');
+  // The 2d is a wild rank but the straight already beats anything it adds.
+  ok(viaSuper!.wilds === 0 || viaSuper!.wilds <= 1, `super never uses more than one wild (${viaSuper!.wilds})`);
 }
 
 setLadder(false);

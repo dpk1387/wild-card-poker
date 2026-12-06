@@ -2,6 +2,11 @@
 // "natural" = the category is reachable without any wild card.
 // "wild" = only reachable with at least one 2/3/4/5 doing wild work.
 
+export interface ShareRow {
+  name: string;
+  share: number;
+}
+
 export interface Row {
   name: string;
   cat: number;
@@ -39,6 +44,23 @@ export const FIVE: Row[] = [
   r('Two pair', 2, 70308, 170160, 240468),
   r('One pair', 1, 483408, 602184, 1085592),
   r('High card', 0, 436908, 0, 436908),
+];
+
+// Super Hold'em (10.2): three hole cards, all freely used, cap 1 wild / 1 bug.
+// Per-player sampled frequencies from rulebook 10.2.7 (300,000-500,000 deals),
+// so these are shares, not exact counts.
+export const SUPER: ShareRow[] = [
+  { name: 'Royal flush', share: 0.00166 },
+  { name: 'Straight flush', share: 0.01117 },
+  { name: 'Five of a kind', share: 0.00152 },
+  { name: 'Four of a kind', share: 0.06772 },
+  { name: 'Full house', share: 0.19177 },
+  { name: 'Flush', share: 0.20177 },
+  { name: 'Straight', share: 0.25653 },
+  { name: 'Three of a kind', share: 0.14615 },
+  { name: 'Two pair', share: 0.07055 },
+  { name: 'One pair', share: 0.04933 },
+  { name: 'High card', share: 0.00183 },
 ];
 
 export const TOTAL_5 = 2598960;

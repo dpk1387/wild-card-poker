@@ -18,6 +18,11 @@ export const isWildRank = (rank: number): boolean => rank >= 2 && rank <= 5;
 
 export const rankChar = (rank: number): string => RANK_CHARS[rank - 2];
 
+/** Dealt hole cards read high to low; suits break a tie s > h > d > c. */
+export function orderHole(cards: Card[]): Card[] {
+  return [...cards].sort((a, b) => rankOf(b) - rankOf(a) || suitOf(b) - suitOf(a));
+}
+
 /** "As", "10d" (10 is always written as T internally, accepted as 10 too). */
 export function cardToString(c: Card): string {
   return rankChar(rankOf(c)) + SUIT_CHARS[suitOf(c)];

@@ -1,13 +1,15 @@
 import { Card } from './cards';
 import { SeatStats, SimPartial, emptySeats, validate } from './equity';
+import { Variant } from './variant';
 
 export interface RunArgs {
-  hero: [Card, Card];
+  hero: Card[];
   board: Card[];
   players: number;
-  known: Array<[Card, Card]>;
+  known: Card[][];
   trials: number;
   fhOverFlush: boolean;
+  variant: Variant;
 }
 
 export interface Aggregate {
@@ -99,7 +101,16 @@ export function runEquity(args: RunArgs, onUpdate: (agg: Aggregate, done: boolea
     };
     worker.postMessage({
       id: w,
-      spec: { hero: args.hero, board: args.board, players: args.players, known: args.known, trials: share, seed: (seed0 + w * 2654435761) >>> 0, fhOverFlush: args.fhOverFlush },
+      spec: {
+        hero: args.hero,
+        board: args.board,
+        players: args.players,
+        known: args.known,
+        variant: args.variant,
+        trials: share,
+        seed: (seed0 + w * 2654435761) >>> 0,
+        fhOverFlush: args.fhOverFlush,
+      },
     });
   }
   if (workers.length === 0) onUpdate(aggregate(), true);

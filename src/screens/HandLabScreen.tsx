@@ -1,17 +1,22 @@
 import { useMemo, useState } from 'react';
-import { Card, RANK_CHARS, SUIT_GLYPHS, isWildRank, parseCards, rankOf, suitOf } from '../engine/cards';
-import { bestHand, bestPLO, setLadder } from '../engine/evaluate';
+import { Card, RANK_CHARS, SUIT_GLYPHS, isWildRank, orderHole, parseCards, rankOf, suitOf } from '../engine/cards';
+import { bestHand, bestPLO, bestSuper, setLadder } from '../engine/evaluate';
 import { handName, nameOfHand, tiebreakRanks, wildNotes } from '../engine/naming';
 import { PRESETS } from '../data/presets';
 import { CardFace, CardSlot } from '../components/CardView';
 import { CardPicker } from '../components/CardPicker';
 import { Btn, Panel, Segmented, Tag, cx } from '../components/ui';
 
-type Mode = 'nlh' | 'plo' | 'five';
+type Mode = 'nlh' | 'super' | 'plo' | 'five';
 
 /** Hole slots are 0-3, board slots 4-8, so switching mode never moves a card. */
-const HOLE_SLOTS: Record<Mode, number[]> = { nlh: [0, 1], plo: [0, 1, 2, 3], five: [] };
-const BOARD_SLOTS: Record<Mode, number[]> = { nlh: [4, 5, 6, 7, 8], plo: [4, 5, 6, 7, 8], five: [0, 1, 2, 3, 4] };
+const HOLE_SLOTS: Record<Mode, number[]> = { nlh: [0, 1], super: [0, 1, 2], plo: [0, 1, 2, 3], five: [] };
+const BOARD_SLOTS: Record<Mode, number[]> = {
+  nlh: [4, 5, 6, 7, 8],
+  super: [4, 5, 6, 7, 8],
+  plo: [4, 5, 6, 7, 8],
+  five: [0, 1, 2, 3, 4],
+};
 /** PLO adaptation: two wilds and one bug, not the three and two of the core game. */
 const PLO_WILD_CAP = 2;
 const PLO_BUG_CAP = 1;
@@ -33,6 +38,10 @@ export default function HandLabScreen() {
     if (mode === 'plo') {
       if (holeCards.length < 2 || boardCards.length < 3) return null;
       return bestPLO(holeCards, boardCards, noWild, PLO_WILD_CAP, PLO_BUG_CAP);
+    }
+    if (mode === 'super') {
+      if (holeCards.length < 1 || boardCards.length < 2) return null;
+      return bestSuper(holeCards, boardCards, noWild);
     }
     if (filled.length < 5) return null;
     const holeMask = mode === 'five' ? (1 << filled.length) - 1 : 0b0000011;
@@ -76,7 +85,9 @@ export default function HandLabScreen() {
     }
     const next: Array<Card | null> = Array(9).fill(null);
     let k = 0;
-    for (const i of holeSlots) next[i] = deck[k++];
+    // Dealt hole cards read high to low.
+    const hole = orderHole(holeSlots.map(() => deck[k++]));
+    holeSlots.forEach((slot, i) => (next[slot] = hole[i]));
     for (const i of boardSlots) next[i] = deck[k++];
     setCards(next);
   };
@@ -91,7 +102,9 @@ export default function HandLabScreen() {
           hint={
             mode === 'nlh'
               ? 'Seven cards: the first two are hole cards, the next five the board. At least one hole card must play.'
-              : mode === 'plo'
+              : mode === 'super'
+                ? "Super Hold'em: three hole cards and five board cards. One, two or all three hole cards play, with at most one wild and one bug."
+                : mode === 'plo'
                 ? 'PLO: four hole cards and five board cards. Exactly two hole cards and three board cards play, with at most two wilds and one bug.'
                 : 'Any five cards, ranked on their own.'
           }
@@ -102,9 +115,11 @@ export default function HandLabScreen() {
                 onChange={(v) => {
                   setMode(v as Mode);
                   setPick(null);
+                  setCards(Array(9).fill(null));
                 }}
                 options={[
                   { value: 'nlh', label: "Hold'em", title: 'Seven cards, two of them hole cards' },
+                  { value: 'super', label: "Super Hold'em", title: 'Three hole cards; one, two or all three play' },
                   { value: 'plo', label: 'PLO', title: 'Four hole cards and a five-card board; two and three play' },
                   { value: 'five', label: '5 cards', title: 'Any five cards, ranked on their own' },
                 ]}
@@ -189,6 +204,9 @@ export default function HandLabScreen() {
                   </div>
                   {mode === 'plo' && (
                     <div className="mt-1 text-[11px] text-slate-500">Exactly two hole cards and three board cards.</div>
+                  )}
+                  {mode === 'super' && (
+                    <div className="mt-1 text-[11px] text-slate-500">One, two or all three hole cards play.</div>
                   )}
                   <div className="tnum mt-2 text-[11px] text-slate-500">
                     Tiebreak: {tiebreakRanks(view.tb).map((r, i) => `${RANK_CHARS[r - 2]}${i < 4 ? ' ' : ''}`).join('')}

@@ -432,7 +432,8 @@ class SubEval {
 // ------------------------------------------------------------ entry point --
 
 /**
- * Best hand from `cards` (5 to 7). `holeMask` marks which cards are hole cards
+ * Best hand from `cards` (5 to 8; eight is three hole cards plus a full board).
+ * `holeMask` marks which cards are hole cards
  * (the chosen five must include at least one). `noWild` ranks the printed
  * cards only. `wildCap`/`bugCap` lower the global three-wild, two-bug limits,
  * as the PLO adaptations do.
@@ -445,7 +446,7 @@ export function bestHand(
   wildCap = 3,
   bugCap = 2,
 ): HandView | null {
-  if (n < 5 || n > 7) return null;
+  if (n < 5 || n > 8) return null;
   let bRank = -1;
   let bCat = -1;
   let bW = 99;
@@ -600,4 +601,25 @@ export function bestPLO(
             if (v && (!best || better(v, best))) best = v;
           }
   return best;
+}
+
+/** Super Hold'em (rulebook 10.2): one wild and one bug, not three and two. */
+export const SUPER_WILD_CAP = 1;
+export const SUPER_BUG_CAP = 1;
+
+/**
+ * Super Hold'em: three hole cards and five board cards, one, two or all three
+ * hole cards play, and the board alone never does. The wild caps are the ones
+ * 10.2.3 sets for the variant.
+ */
+export function bestSuper(hole: Card[], board: Card[], noWild = false): HandView | null {
+  if (hole.length < 1 || board.length < 2) return null;
+  return bestHand(
+    [...hole, ...board],
+    hole.length + board.length,
+    (1 << hole.length) - 1,
+    noWild,
+    SUPER_WILD_CAP,
+    SUPER_BUG_CAP,
+  );
 }

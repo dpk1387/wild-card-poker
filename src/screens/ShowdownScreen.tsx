@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Card, parseCard } from '../engine/cards';
-import { bestHand, setLadder } from '../engine/evaluate';
+import { Card } from '../engine/cards';
+import { setLadder } from '../engine/evaluate';
+import { Variant, evalHole, holeCount } from '../engine/variant';
 import { compareHands, explainWin, handName, wildNotes } from '../engine/naming';
 import { CardFace, CardSlot } from '../components/CardView';
 import { CardPicker } from '../components/CardPicker';
@@ -9,11 +10,10 @@ import { Btn, Panel, Segmented, Tag, cx } from '../components/ui';
 type Pick = { kind: 'board'; a: number } | { kind: 'hand'; a: number; b: number };
 
 export default function ShowdownScreen() {
-  const [board, setBoard] = useState<Array<Card | null>>(['Ks', 'Kh', '7d', '8h', '9c'].map(parseCard) as Card[]);
-  const [hands, setHands] = useState<Array<Array<Card | null>>>([
-    ['Kd', '2c'].map(parseCard) as Card[],
-    ['Ts', 'Js'].map(parseCard) as Card[],
-  ]);
+  const [variant, setVariant] = useState<Variant>('nlh');
+  const holeN = holeCount(variant);
+  const [board, setBoard] = useState<Array<Card | null>>([null, null, null, null, null]);
+  const [hands, setHands] = useState<Array<Array<Card | null>>>([Array(holeN).fill(null), Array(holeN).fill(null)]);
   const [pick, setPick] = useState<Pick | null>(null);
   const [fhOverFlush, setFhOverFlush] = useState(true);
 
@@ -24,11 +24,11 @@ export default function ShowdownScreen() {
     setLadder(fhOverFlush);
     if (boardCards.length !== 5) return [];
     return hands.map((h, i) => {
-      if (h[0] === null || h[1] === null) return { i, view: null, hole: h };
-      const view = bestHand([h[0], h[1], ...boardCards], 7, 0b0000011, false);
-      return { i, view, hole: h as [Card, Card] };
+      if (h.length !== holeN || h.some((c) => c === null)) return { i, view: null, hole: h };
+      const view = evalHole(h as Card[], boardCards, variant);
+      return { i, view, hole: h };
     });
-  }, [hands, boardCards, fhOverFlush]);
+  }, [hands, boardCards, fhOverFlush, variant]);
 
   const ready = entries.length > 0 && entries.every((e) => e.view);
   const ranked = ready ? [...entries].sort((a, b) => compareHands(b.view!, a.view!)) : [];
@@ -46,14 +46,30 @@ export default function ShowdownScreen() {
         title="Showdown"
         hint="One board, up to six hands. Shows which five cards each player makes, how many wilds it cost, and why the winner wins."
         right={
-          <Segmented
-            value={fhOverFlush ? 'fh' : 'fl'}
-            onChange={(v) => setFhOverFlush(v === 'fh')}
-            options={[
-              { value: 'fh', label: 'FH > flush' },
-              { value: 'fl', label: 'Flush > FH' },
-            ]}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented
+              value={variant}
+              onChange={(v) => {
+                const next = v === 'super' ? 'super' : 'nlh';
+                setVariant(next);
+                setPick(null);
+                setBoard([null, null, null, null, null]);
+                setHands([Array(holeCount(next)).fill(null), Array(holeCount(next)).fill(null)]);
+              }}
+              options={[
+                { value: 'nlh', label: "Hold'em", title: 'Two hole cards' },
+                { value: 'super', label: "Super Hold'em", title: 'Three hole cards, use one, two or all three' },
+              ]}
+            />
+            <Segmented
+              value={fhOverFlush ? 'fh' : 'fl'}
+              onChange={(v) => setFhOverFlush(v === 'fh')}
+              options={[
+                { value: 'fh', label: 'FH > flush' },
+                { value: 'fl', label: 'Flush > FH' },
+              ]}
+            />
+          </div>
         }
       >
         <div className="flex flex-wrap items-end gap-3">
@@ -77,7 +93,7 @@ export default function ShowdownScreen() {
             className="ml-auto"
             onClick={() => {
               setBoard([null, null, null, null, null]);
-              setHands((h) => h.map(() => [null, null]));
+              setHands((h) => h.map(() => Array(holeN).fill(null)));
             }}
             variant="ghost"
           >
@@ -85,7 +101,7 @@ export default function ShowdownScreen() {
           </Btn>
           <Btn
             size="sm"
-            onClick={() => setHands((h) => (h.length >= 6 ? h : [...h, [null, null]]))}
+            onClick={() => setHands((h) => (h.length >= 6 ? h : [...h, Array(holeN).fill(null)]))}
             disabled={hands.length >= 6}
           >
             Add player
@@ -115,7 +131,7 @@ export default function ShowdownScreen() {
                 {state === 'lose' && <Tag tone="slate">beaten</Tag>}
               </div>
               <div className="flex gap-2">
-                {[0, 1].map((j) => (
+                {Array.from({ length: holeN }, (_, j) => (
                   <CardSlot
                     key={j}
                     size="md"
@@ -152,7 +168,9 @@ export default function ShowdownScreen() {
                   )}
                 </div>
               ) : (
-                <p className="mt-3 text-[11px] text-slate-600">{boardCards.length !== 5 ? 'Fill the board first.' : 'Pick both hole cards.'}</p>
+<p className="mt-3 text-[11px] text-slate-600">
+                    {boardCards.length !== 5 ? 'Fill the board first.' : holeN === 2 ? 'Pick both hole cards.' : 'Pick all three hole cards.'}
+                  </p>
               )}
             </div>
           );

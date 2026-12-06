@@ -10,26 +10,33 @@ rules can be loaded, ranked, compared and simulated in the browser.
 
 ## Screens
 
-- **Table** — pick two hole cards, a flop/turn/river and up to eight opponents, then run a
-  Monte Carlo (or exact, when the river is out and every opponent's hand is known) equity
-  simulation for the hero. Shows win/chop/lose, equity and the distribution of the hands
-  the hero actually ends up holding.
-- **Hand lab** — rank any five or seven cards. Shows the best five, the wild count, what
-  each wild became, the tiebreak, and what the same cards would be worth with no wilds. A
-  set of rulebook replays loads the exact cards from named sections (8.3, 8.7, 8.9, 8.20,
-  8.21, 8.22, 8.24, 3.2, 3.5 …).
+- **Table** — pick two hole cards (three in Super Hold'em), a flop/turn/river and up to eight
+  opponents, then run a Monte Carlo (or exact, when the river is out and every opponent's
+  hand is known) equity simulation for the hero. Shows win/chop/lose, equity and the
+  distribution of the hands the hero actually ends up holding.
+- **Hand lab** — rank any five or seven cards, or a Super Hold'em or PLO hand. Shows the best
+  five, the wild count, what each wild became, the tiebreak, and what the same cards would be
+  worth with no wilds. A set of rulebook replays loads the exact cards from named sections
+  (8.3, 8.7, 8.9, 8.20, 8.21, 8.22, 8.24, 3.2, 3.5 …).
 - **Showdown** — one board, up to six hands. Runs the real comparison order: category, then
   fewest wilds, then card strength, then kickers (never wild).
 - **Odds** — exhaustive deal frequencies for five- and seven-card hands, split natural vs
-  wild-assisted, at the three-wild cap.
+  wild-assisted, at the three-wild cap, plus the sampled Super Hold'em frequencies from 10.2.
 - **Rules** — the delivered rulebooks, unedited, with a section finder. On load the tab
   fetches `src/data/rules/*.txt` from GitHub, so an edit made in the GitHub web editor
   appears on the next page load with no pull, rebuild or deploy; when the fetch fails it
   uses the copy bundled in `src/data/rules` and says so.
 
+Super Hold'em (rulebook 10.2) is a three-hole-card variant: one, two or all three hole cards
+play, with at most one wild and one bug. It is a mode on Table, Hand lab, Showdown and Odds.
+
 Every screen has a ladder toggle. The rulebooks as printed put flush above full house; the
 measured seven-card frequencies favour the reverse, and the user's own copy flips it, so the
 app defaults to **full house above flush**.
+
+The header also has a Settings button: the deck can be drawn in two colours or in four
+(diamonds blue, clubs green). That choice is the only thing the app stores, in
+`localStorage`.
 
 ## Keeping the rules tab current
 
