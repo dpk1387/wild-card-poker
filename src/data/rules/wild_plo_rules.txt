@@ -1,0 +1,286 @@
+WILD CARD POT-LIMIT OMAHA - COMPLETE RULES
+Version 1.0  (2 wilds / 1 bug)
+
+Adapted from Wild Card Hold'em v1.0. Everything not listed here is unchanged
+from that document; this file is complete on its own.
+
+
+1. THE GAME
+
+1.1  Wild Card PLO is pot-limit Omaha played with one standard 52-card deck.
+
+1.2  Each player is dealt 4 hole cards, one at a time, face down. Five
+     community cards are dealt face up in three stages (flop: 3, turn: 1,
+     river: 1), with a betting round after each stage, plus one before the
+     flop.
+
+1.3  Betting is pot-limit: a bet or raise may be up to the size of the pot,
+     including the chips already in front of you. All-in, side pots, all-in
+     showdown order and the button/blind rotation are standard.
+
+1.4  Recommended for 2 to 6 players. Nine players fit (4 x 9 + 5 = 41 cards)
+     but the game is very loose at full ring.
+
+1.5  Blinds are a house decision. Because the deck is wild-heavy, a flat ante
+     from every player plus a single blind plays well; a 100-200 BB buy-in and
+     a capped buy-in keep the pot-limit maths sane.
+
+1.6  There are no jokers. The wilds are the low cards already in the deck.
+
+
+2. HOW A HAND IS MADE  (the Omaha rule)
+
+2.1  Every player's five-card hand uses EXACTLY 2 of their 4 hole cards and
+     EXACTLY 3 of the 5 community cards. No exceptions, ever.
+
+2.2  A wild hole card that is one of those two counts as a hole card being
+     used. A wild board card is only usable if it is one of the three board
+     cards in the hand.
+
+2.3  Because 2.1 is absolute, nobody can "play the board", and there is no
+     separate hole-card requirement to police.
+
+2.4  A player who cannot make any five-card hand from 2 hole + 3 board does not
+     exist; there is always a valid selection.
+
+
+3. CARD VALUES
+
+3.1  Ranks, high to low: A K Q J T 9 8 7 6 5 4 3 2. An ace is high everywhere
+     and also low in the wheel (A-2-3-4-5). No wraparound.
+
+3.2  All four suits are equal. There is no suit ranking; ties are split.
+
+
+4. THE WILD CARDS
+
+Every 2, 3, 4 and 5 (16 cards, 30.8% of the deck) can be used as a wild card:
+a card played as something other than its printed rank and suit. Any of them
+may instead be played naturally, exactly as printed, and then it is not a wild
+card for any purpose, including the wild-count tiebreak.
+
+4.1  TWO - RANK WILD
+     - May represent any rank from 3 up to K. Never an ace.
+     - The suit never changes.
+     - Two wild 2s may represent the same rank.
+
+4.2  THREE - SUIT WILD
+     - The rank never changes; the suit may.
+     - Several 3s may take the same suit.
+     - Keeping its printed suit makes it natural.
+
+4.3  FOUR - BUG
+     - Plays as a natural 4 unless used to complete a straight, a flush or a
+       straight flush (see 5.9).
+     - Changes rank OR suit, never both, except 5.9.
+
+4.4  FIVE - PAIR WILD
+     - May copy the printed rank of any card among the player's 4 hole cards
+       or the 5 board cards, including cards it is not playing with. This
+       matches the Hold'em rule. In practice the copied rank only helps when
+       it pairs or connects with cards you are playing, so the choice of source
+       almost never matters.
+     - The suit never changes.
+     - It copies printed ranks only, never a rank some other wild is
+       representing, and it gains nothing from the card it copies.
+     - Several wild 5s may represent the same rank.
+
+
+5. RESTRICTIONS
+
+R1  A wild 2 may never represent an ace.
+R2  Wild 2s may share a rank with wild 2s, and wild 5s with wild 5s, but a wild
+    2 and a wild 5 may not represent the same rank. This applies only when both
+    are being used as wilds.
+R3  A wild card that copies another wild card's rank gains none of its
+    abilities.
+R4  A hand may use at most 2 wild cards.
+R5  At most 1 four may be used as a bug. (With R4 this means two 4s can never
+    both be bugs; two printed 4s can still pair as 4s.)
+R6  A 4 may change rank or suit, but not both, except 5.9.
+R7  A wild card may never be a kicker.
+R8  A hand uses exactly 2 hole cards and exactly 3 board cards (rule 2.1).
+
+5.9  THE 4 THAT DOES BOTH
+     A 4 may change rank AND suit in one move only when the other four cards of
+     the five-card hand are natural cards that are four of the five cards of a
+     straight flush.
+     In Omaha that means one of two shapes:
+       - the 4 is a hole card: the other hole card plus all 3 board cards must
+         be natural cards of the target suit;
+       - the 4 is a board card: both hole cards plus the other 2 board cards
+         must be natural cards of the target suit.
+     Example with the 4 in the hole: hole 9s 4d, board Ts Js Qs 3h 3d. You play
+     9s, Ts, Js, Qs and 4d, which becomes 8s: 8s-9s-Ts-Js-Qs straight flush.
+     The other hole card (9s) and all three board cards are natural.
+     Example with the 4 on the board: hole 9s Ts, board 4d Js Qs 3h 3d. You play
+     9s, Ts, Js, Qs and the 4d as 8s: same straight flush.
+     In practice this is rare in Omaha because one branch needs 3 natural board
+     cards of one suit and the other needs both hole cards to be natural cards
+     of that suit; nearly every 4 is a rank-only or suit-only bug.
+
+
+6. HAND RANKINGS
+
+    10  Royal flush
+     9  Straight flush
+     8  Five of a kind
+     7  Four of a kind
+     6  Flush
+     5  Full house
+     4  Straight
+     3  Three of a kind
+     2  Two pair
+     1  One pair
+     0  High card
+
+6.1  Five of a kind sits between straight flush and four of a kind.
+6.2  Flush sits above full house.
+6.3  Five of a kind needs 3 natural cards of a rank plus 2 wilds, or 4 naturals
+     plus a wild. The two wilds must be able to take the same rank, and R2
+     forbids a wild 2 and a wild 5 from doing that, so they must be two 2s or
+     two 5s: K-K-K-2(->K)-2(->K) and K-K-K-5(->K)-5(->K) are five kings.
+     K-K-K-2-5 is only four kings with one wild.
+6.4  Five aces: A-A-A-5(->A)-5(->A). Two 5s are required, because a 2 may
+     never represent an ace. A-A-A-2-2 is not five aces; it is aces full of
+     twos.
+6.5  Two printed 4s are just two 4s. They never become a third or fourth 4.
+
+
+7. SHOWDOWN
+
+STEP 1 - CATEGORY. Highest category wins.
+STEP 2 - WILD COUNT. Same category: fewer wilds wins. Bugs count as wilds.
+         With rule R4 there are only three levels: 0, 1 and 2.
+STEP 3 - STRENGTH. Same wild count: compare the cards that make the hand.
+STEP 4 - KICKERS. Then kickers, in the normal way. Wilds are never kickers.
+STEP 5 - SPLIT. Identical hands split; the odd chip goes to the worst seat.
+
+
+8. EDGE CASES
+
+8.1  A BOARD WILD YOU CANNOT USE. A wild on the board is only usable if it is
+     one of the 3 board cards you play, together with exactly 2 hole cards. A
+     3s on a flop with only one spade in your hand is dead for you, even
+     though it is live for someone holding two spades.
+
+8.2  TWO WILD HOLE CARDS. Both may be used; that is 2 wilds and legal. To take
+     the same rank they must be two 2s or two 5s, and then a single pair on the
+     board makes quads. This is the shape that makes quads so common in Omaha;
+     see 9.2(a) and 9.3.1.
+
+8.3  FIVE THAT COPIES A CARD YOU DO NOT PLAY. Your 5h may formally copy the
+     king from a hole card you are not using, or from a board card outside your
+     three (rule 4.4), but you would still need a king in your five-card hand
+     to pair with it, so the result is the same as copying that king. It may
+     not copy a rank that only exists as another wild's representation.
+
+8.4  A 2 AND A 5 CANNOT AGREE. K-K-2(->K)-5(->K) is illegal; 2(->Q) with
+     5(->K) is fine.
+
+8.5  A 4 NEVER MAKES A SET. K-K-K-4 stays three kings. A 4 only changes rank to
+     complete a straight or a straight flush.
+
+8.6  A 3 THAT KEEPS ITS SUIT IS NATURAL. 3-3-3 mixed suits is trip 3s, zero
+     wilds.
+
+8.7  A 4 MAKING A SUIT-ONLY FLUSH. Hole 4d Kh, board 7h 9h Jh 2c 6s: play 4d,
+     Kh and the 7h, 9h, Jh, and the 4d becomes 4h - a king-high flush with one
+     wild. A 4 that changes both rank and suit needs the straight-flush shape
+     of 5.9 and almost never qualifies.
+
+8.8  DUPLICATE "CARDS" ARE FINE. Two 5s may both copy the same board king.
+
+8.9  THREE OR FOUR 4s IN YOUR HAND. At most one may be a bug; the others play
+     as printed 4s.
+
+8.10 WILD COUNT IS 0, 1 OR 2. There is no "3-wild" hand any more, so the
+     tiebreak is coarser than in Hold'em and chops are slightly more common.
+
+8.11 NO WILD KICKERS. A-A-K-2(->K)-3 is two pair with one wild; a wild is never
+     parked as an unused high card.
+
+8.12 THREE NATURALS PLUS TWO WILDS is the ceiling of the system: quads and
+     five of a kind are the hands it protects. See 9.3.1, which is what keeps
+     quads from taking over.
+
+
+9. HOUSE OPTIONS AND BALANCE
+
+9.1  MEASURED FREQUENCIES. Per player, 2 hole + 3 board, 500,000 to 1,000,000
+     deals per column, wilds capped at 2 and bugs at 1.
+
+     Category         plain PLO   16 wilds  16 wilds   12 wilds   8 wilds
+                                  no cap    quads<=1   (2,4,5)   (2,4)
+     Royal flush         0.011%    0.358%    0.349%    0.341%    0.274%
+     Straight flush      0.080%    1.950%    1.995%    1.687%    1.499%
+     Five of a kind      0.000%    1.230%    1.237%    1.233%    0.597%
+     Four of a kind      0.495%   22.833%    8.161%    8.182%    4.856%
+     Flush               6.918%   23.619%   27.067%   13.009%   13.636%
+     Full house          6.160%   17.123%   23.837%   28.761%   14.982%
+     Straight           11.269%   21.132%   24.126%   29.673%   37.791%
+     Three of a kind     8.726%    6.453%    7.843%    9.869%    7.710%
+     Two pair           36.911%    3.881%    3.921%    5.215%   12.548%
+     One pair           26.457%    1.395%    1.433%    1.994%    5.834%
+     High card           2.973%    0.027%    0.032%    0.037%    0.274%
+
+     Straight or better 24.9%     88.2%     86.8%     82.9%     73.6%
+     Hands needing 0/1/2 wilds: 16 wilds 20.7/59.2/20.1, 12 wilds
+     24.7/60.6/14.7, 8 wilds 41.6/52.1/6.3.
+
+9.2  WHAT THE NUMBERS SAY.
+     (a) Two wilds in Omaha is a lot. With 4 hole cards both wilds are always
+         available, so any board pair plus two wild hole cards of the same
+         family (two 2s or two 5s) is quads. With
+         the cap at 2 and no quads limit, quads is 22.8% of hands - more common
+         than trips, two pair and one pair. The game becomes "who has the
+         quads". Raising the cap to 3 wilds does not change it (22.3%), which
+         shows the board-pair-plus-wild-holes shape is the cause, not the cap.
+     (b) Limiting quads to one wild takes that to 8.2% and puts quads back
+         between straight flush (2.0%) and flush (27.1%).
+     (c) Omaha makes flushes cheap (three board cards of a suit is enough for
+         everyone), and the 3 is the only wild that exists purely to make
+         flushes. Keeping the 3 as a wild makes flush the most common big hand
+         at 27%, ahead of full house and straight, so the straight-flush >
+         flush > full house > straight ladder stops matching the card
+         frequencies.
+
+9.3  RECOMMENDED HOUSE RULES FOR PLO (all optional, in order of importance).
+     9.3.1 Four of a kind may use at most ONE wild card. Strongly recommended;
+           without it quads is 22.8% of hands.
+     9.3.2 Drop the 3 from the wild set. Wilds are then 2, 4 and 5 (12 cards).
+           Flush falls from 27% to 13%, full house rises to 29%, and the
+           ladder from royal down to flush is correctly ordered. Anyone who
+           wants the suit wild too should expect flush to be the most common
+           made hand.
+     9.3.3 Five of a kind above straight flush. With 2 wilds five of a kind is
+           1.23% against 1.99% for straight flush, so five of a kind is the
+           rarer hand and should outrank it.
+     9.3.4 If the deck is to be calmed further, drop the 5 as well: wilds are
+           then the 2 and the 4 (8 cards), 41.6% of hands use no wild at all,
+           and the ladder royal 0.27 < five 0.60 < straight flush 1.50 <
+           quads 4.86 < flush 13.6 < full house 15.0 < straight 37.8 is
+           consistent end to end. The cost is that 38% of hands are a straight.
+     9.3.5 ONE GLOBAL CAP INSTEAD: MAX 1 WILD FOR EVERY HAND. Tempting, because
+           it is a single line with no per-category exception. Measured with 16
+           wilds and 1 bug, 500,000 deals: royal 0.20%, straight flush 1.26%,
+           five of a kind 0.17%, quads 9.27%, flush 20.2%, full house 19.1%,
+           straight 27.9%, trips 14.6%, two pair 4.8%, one pair 2.5%, high card
+           0.03%. Straight or better 78.2%, against 86.8% at 2 wilds with the
+           quads rule and 24.9% in plain PLO.
+           It is not a substitute for 9.3.1: quads is still 9.3%, because one
+           wild plus a board pair already is quads. What it costs:
+             - the wild-count tiebreak shrinks to "0 or 1" (74.6% of hands use
+               exactly one wild), so step 2 separates far fewer hands;
+             - five of a kind becomes as rare as a royal flush (0.17% against
+               0.20%), so it can no longer be placed above the straight flush
+               on rarity grounds;
+             - flush (20.2%) and full house (19.1%) swap places by frequency,
+               so "flush above full house" is no longer supported by the data;
+             - two pair (4.8%) and one pair (2.5%) end up rarer than trips
+               (14.6%), because so few hands finish that low.
+           Capping harder does not restore the texture either: cut the wilds to
+           the four 2s alone and a 1-wild cap still leaves 55.3% of hands at
+           straight or better. Wild density, not the cap, is what saturates the
+           ladder - so the cap is the wrong single lever.
+

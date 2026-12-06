@@ -1,0 +1,124 @@
+import { useEffect, useState } from 'react';
+import TableScreen from './screens/TableScreen';
+import HandLabScreen from './screens/HandLabScreen';
+import ShowdownScreen from './screens/ShowdownScreen';
+import OddsScreen from './screens/OddsScreen';
+import RulesScreen from './screens/RulesScreen';
+import { CardFace } from './components/CardView';
+import { makeCard } from './engine/cards';
+import { cx } from './components/ui';
+
+const TABS = [
+  { id: 'table', label: 'Table', el: <TableScreen /> },
+  { id: 'lab', label: 'Hand lab', el: <HandLabScreen /> },
+  { id: 'showdown', label: 'Showdown', el: <ShowdownScreen /> },
+  { id: 'odds', label: 'Odds', el: <OddsScreen /> },
+  { id: 'rules', label: 'Rules', el: <RulesScreen /> },
+] as const;
+
+const WILD_HELP = [
+  { rank: 2, text: 'Changes rank only. Never an ace.' },
+  { rank: 3, text: 'Changes suit only. Three of them make a flush.' },
+  { rank: 4, text: 'A bug: a 4 unless it completes a straight, flush or straight flush.' },
+  { rank: 5, text: 'Copies the rank of any card in the hand or on the board.' },
+];
+
+export default function App() {
+  const [tab, setTab] = useState<string>(() => {
+    const h = window.location.hash.replace('#', '');
+    return TABS.some((t) => t.id === h) ? h : 'table';
+  });
+  const [showWild, setShowWild] = useState(true);
+
+  useEffect(() => {
+    const onHash = () => {
+      const h = window.location.hash.replace('#', '');
+      if (TABS.some((t) => t.id === h)) setTab(h);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const go = (id: string) => {
+    setTab(id);
+    window.location.hash = id;
+  };
+
+  const current = TABS.find((t) => t.id === tab) ?? TABS[0];
+
+  useEffect(() => {
+    document.title = `Wild Card Poker — ${current.label}`;
+  }, [current.label]);
+
+  return (
+    <div className="min-h-screen bg-[#121417] text-white">
+      <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <div className="flex -space-x-2">
+                <CardFace card={makeCard(14, 3)} size="sm" wild={false} />
+                <CardFace card={makeCard(2, 0)} size="sm" wild printed={makeCard(2, 0)} />
+                <CardFace card={makeCard(5, 2)} size="sm" wild printed={makeCard(5, 2)} />
+              </div>
+              <div>
+                <h1 className="text-xl font-semibold leading-tight">Wild Card Poker</h1>
+                <p className="text-xs text-slate-500">Hold&rsquo;em with wild 2s, 3s, 4s and 5s</p>
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 text-[11px] text-slate-500">
+            <span className="rounded-full border border-[#2a2f37] bg-[#1a1e24] px-2.5 py-1">2–9 players</span>
+            <span className="rounded-full border border-[#2a2f37] bg-[#1a1e24] px-2.5 py-1">max 3 wilds</span>
+            <span className="rounded-full border border-[#2a2f37] bg-[#1a1e24] px-2.5 py-1">max 2 bugs</span>
+            <span className="hidden rounded-full border border-[#2a2f37] bg-[#1a1e24] px-2.5 py-1 sm:inline">rules v1.0</span>
+          </div>
+        </header>
+
+        <nav className="flex flex-wrap items-center gap-1 rounded-xl border border-[#2a2f37] bg-[#1a1e24] p-1">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => go(t.id)}
+              className={cx(
+                'rounded-lg px-3.5 py-1.5 text-sm font-medium transition',
+                tab === t.id ? 'bg-[#2a2f37] text-white shadow-sm' : 'text-slate-400 hover:bg-[#22272f] hover:text-slate-200',
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+          <button
+            onClick={() => setShowWild((v) => !v)}
+            className="ml-auto rounded-lg px-2.5 py-1.5 text-[11px] text-slate-500 transition hover:text-slate-300"
+          >
+            {showWild ? 'Hide wild card key' : 'Wild card key'}
+          </button>
+        </nav>
+
+        {showWild && (
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {WILD_HELP.map((w) => (
+              <div key={w.rank} className="flex items-start gap-2.5 rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-3 py-2.5">
+                <div className="pt-0.5">
+                  <CardFace card={makeCard(w.rank, w.rank % 4 === 0 ? 0 : 3)} size="xs" wild printed={makeCard(w.rank, w.rank % 4 === 0 ? 0 : 3)} />
+                </div>
+                <div>
+                  <div className="text-xs font-semibold text-slate-200">{w.rank}s</div>
+                  <div className="text-[11px] leading-snug text-slate-500">{w.text}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <main>{current.el}</main>
+
+        <footer className="pb-2 pt-1 text-[11px] leading-relaxed text-slate-600">
+          Hand evaluation, the wild assignment search and the equity loop all run in your browser on the same rules the C++ counter used. Nothing is stored
+          anywhere.
+        </footer>
+      </div>
+    </div>
+  );
+}

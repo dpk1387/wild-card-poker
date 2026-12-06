@@ -1,0 +1,75 @@
+# Wild Card Poker
+
+A no-limit Hold'em variant where the low cards are wild: **2** changes rank (never to an
+ace), **3** changes suit, **4** is a bug that only completes a straight, flush or straight
+flush, and **5** copies the printed rank of any card in the hand or on the board. Up to
+three wilds per hand, up to two bugs.
+
+This app is the playing and testing front end for the rulebook: every edge case in the
+rules can be loaded, ranked, compared and simulated in the browser.
+
+## Screens
+
+- **Table** — pick two hole cards, a flop/turn/river and up to eight opponents, then run a
+  Monte Carlo (or exact, when the river is out and every opponent's hand is known) equity
+  simulation for the hero. Shows win/chop/lose, equity and the distribution of the hands
+  the hero actually ends up holding.
+- **Hand lab** — rank any five or seven cards. Shows the best five, the wild count, what
+  each wild became, the tiebreak, and what the same cards would be worth with no wilds. A
+  set of rulebook replays loads the exact cards from named sections (8.3, 8.7, 8.9, 8.20,
+  8.21, 8.22, 8.24, 3.2, 3.5 …).
+- **Showdown** — one board, up to six hands. Runs the real comparison order: category, then
+  fewest wilds, then card strength, then kickers (never wild).
+- **Odds** — exhaustive deal frequencies for five- and seven-card hands, split natural vs
+  wild-assisted, at the three-wild cap.
+- **Rules** — the delivered rulebooks, unedited, with a section finder.
+
+Every screen has a ladder toggle. The rulebooks as printed put flush above full house; the
+measured seven-card frequencies favour the reverse, and the user's own copy flips it, so the
+app defaults to **full house above flush**.
+
+## Run it
+
+```bash
+npm install
+npm run dev      # http://localhost:5180
+```
+
+Production build and checks:
+
+```bash
+npm run build    # tsc --noEmit && vite build  -> dist/
+npm test         # rulebook spot checks + engine sanity
+npm run lint     # type check only
+```
+
+## How the engine was checked
+
+`src/engine/evaluate.ts` is a TypeScript port of the C++ evaluator that produced the
+published counts. It was verified two ways:
+
+1. **Parity with the native tool.** 20,000 random five-card and 20,000 random seven-card
+   hands were run through both the TypeScript evaluator and the C++ one, with zero
+   mismatches in category or wild count.
+2. **Rulebook replays.** Each numbered example in the rulebook (quad kings from two wild 2s,
+   the lone 4 that stays a four, the four-natural-card straight-flush exception, five aces
+   from `AAAA5`, …) is asserted in `tests/parity.ts`.
+
+Equity simulation is cross-checked against exact enumeration: on a flop spot the simulation
+and the full 1,070,190-runout enumeration agree inside the simulation's margin of error, and
+a river spot with a known opponent returns the enumerated result exactly.
+
+## Layout
+
+```
+src/engine/     cards, evaluator (wild assignment search), equity simulation, worker pool
+src/screens/    Table, Hand lab, Showdown, Odds, Rules
+src/components/ cards, card picker, panels and controls
+src/data/       deal frequencies, rulebook replays, rulebook text
+tests/          parity and rulebook checks
+```
+
+The evaluator enforces, in this order: best category, then fewest wilds, then card strength,
+then kickers; at least one hole card used; no wild as a kicker; no wild 2 as an ace; no wild
+2 and wild 5 on the same rank; a 4 changing rank or suit but not both, except when the other
+four cards are four of the five of a straight flush.
