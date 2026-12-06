@@ -22,11 +22,28 @@ rules can be loaded, ranked, compared and simulated in the browser.
   fewest wilds, then card strength, then kickers (never wild).
 - **Odds** — exhaustive deal frequencies for five- and seven-card hands, split natural vs
   wild-assisted, at the three-wild cap.
-- **Rules** — the delivered rulebooks, unedited, with a section finder.
+- **Rules** — the delivered rulebooks, unedited, with a section finder. On load the tab
+  fetches `src/data/rules/*.txt` from GitHub, so an edit made in the GitHub web editor
+  appears on the next page load with no pull, rebuild or deploy; when the fetch fails it
+  uses the copy bundled in `src/data/rules` and says so.
 
 Every screen has a ladder toggle. The rulebooks as printed put flush above full house; the
 measured seven-card frequencies favour the reverse, and the user's own copy flips it, so the
 app defaults to **full house above flush**.
+
+## Keeping the rules tab current
+
+Edit the `.txt` files in `src/data/rules/` on github.com and the Rules tab picks the change up
+on the next page load — no pull, commit or deploy needed. The fetch needs the files to be
+readable without a login, so either make this repository public, or keep it private and put
+the four `.txt` files in a public repository or gist of their own, then build with:
+
+```bash
+VITE_RULES_BASE=https://raw.githubusercontent.com/<user>/<rules-repo>/main npm run build
+```
+
+`raw.githubusercontent.com` caches for about five minutes, so an edit can take that long to
+show; the Reload button in the Rules tab re-fetches on demand.
 
 ## Run it
 

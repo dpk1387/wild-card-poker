@@ -3,10 +3,11 @@ import core from '../data/rules/wild_poker_rules.txt?raw';
 import plo from '../data/rules/wild_plo_rules.txt?raw';
 import section10 from '../data/rules/wild_rules_section10.txt?raw';
 import section10b from '../data/rules/wild_rules_section10_2_3.txt?raw';
-import { Panel, cx } from '../components/ui';
+import { Panel, Btn, cx } from '../components/ui';
+import { useLiveRules, type RuleDocId } from '../data/rulesLive';
 
 interface Doc {
-  id: string;
+  id: RuleDocId;
   name: string;
   blurb: string;
   text: string;
@@ -45,10 +46,12 @@ function split(text: string): Block[] {
 }
 
 export default function RulesScreen() {
-  const [docId, setDocId] = useState('core');
+  const [docId, setDocId] = useState<RuleDocId>('core');
   const [q, setQ] = useState('');
   const scroller = useRef<HTMLDivElement>(null);
-  const doc = DOCS.find((d) => d.id === docId)!;
+  const live = useLiveRules();
+  const docs = DOCS.map((d) => (live.text[d.id] ? { ...d, text: live.text[d.id]! } : d));
+  const doc = docs.find((d) => d.id === docId)!;
   const blocks = useMemo(() => split(doc.text), [doc.text]);
   const toc = blocks.filter((b) => b.head);
 
@@ -67,7 +70,7 @@ export default function RulesScreen() {
       <div className="space-y-4">
         <Panel title="Documents">
           <div className="space-y-1">
-            {DOCS.map((d) => (
+            {docs.map((d) => (
               <button
                 key={d.id}
                 onClick={() => {
@@ -117,6 +120,23 @@ export default function RulesScreen() {
       </div>
 
       <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#2a2f37] bg-[#1a1e24] px-3 py-2">
+          <div className="text-[11px] leading-relaxed text-slate-400">
+            {live.status === 'live' && (
+              <span className="text-emerald-300">Reading the rulebook from GitHub main — edits show up on the next page load.</span>
+            )}
+            {live.status === 'loading' && <span className="text-slate-500">Checking GitHub for a newer rulebook…</span>}
+            {live.status === 'bundled' && (
+              <span>
+                Showing the copy bundled in this build.{' '}
+                {live.error && <span className="text-slate-600">({live.error})</span>}
+              </span>
+            )}
+          </div>
+          <Btn size="sm" variant="ghost" onClick={live.reload} title="Fetch the rulebook from GitHub again">
+            Reload from GitHub
+          </Btn>
+        </div>
         <div className="rounded-lg border border-amber-900/40 bg-amber-500/5 px-3 py-2 text-[11px] leading-relaxed text-amber-200/80">
           These are the delivered documents, unedited. They print flush above full house; your own copy flips that, and the calculators here default to
           <span className="font-semibold text-amber-100"> full house above flush</span>. Switch to the printed order with the toggle on the other tabs.

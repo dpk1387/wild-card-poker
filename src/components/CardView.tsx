@@ -57,7 +57,6 @@ export function CardFace({
       )}
     >
       <span className={cx('tnum absolute left-[3px] top-[2px] font-bold', s.corner)}>{RANK_CHARS[rank - 2]}</span>
-      <span className={cx('suit-glyph absolute bottom-[2px] right-[3px]', s.corner)}>{SUIT_GLYPHS[suit]}</span>
       <span className={cx('suit-glyph', s.pip)}>{SUIT_GLYPHS[suit]}</span>
       {printed !== undefined && printed !== null && (
         <span className={cx('tnum absolute -bottom-[7px] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-amber-400 font-bold text-slate-900 shadow', s.ribbon)}>
@@ -79,7 +78,7 @@ export function CardSlot({
   label,
   selected,
 }: {
-  card: Card | null;
+  card?: Card | null;
   size?: CardSize;
   onClick?: () => void;
   onClear?: () => void;
@@ -89,7 +88,7 @@ export function CardSlot({
   selected?: boolean;
 }) {
   const s = SIZES[size];
-  if (card !== null) {
+  if (card !== null && card !== undefined) {
     return (
       <div className="group relative">
         <CardFace card={card} size={size} wild={wild} printed={printed} onClick={onClick} selected={selected} />

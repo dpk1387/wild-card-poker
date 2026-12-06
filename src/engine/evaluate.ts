@@ -245,6 +245,8 @@ class SubEval {
   nslot = 0;
   has4 = false;
   ban25 = false;
+  wildCap = 3;
+  bugCap = 2;
 
   opts: Option[][] = [];
   fo: Option[][] = [[], [], [], [], []];
@@ -417,7 +419,7 @@ class SubEval {
       const o = list[i];
       const nw = w + o.wild;
       const nb = bugs + o.bug;
-      if (nw > 3 || nb > 2) continue;
+      if (nw > this.wildCap || nb > this.bugCap) continue;
       this.cur[pos] = o.idx;
       this.wf[pos] = o.wild;
       this.go(p + 1, nw, nb);
@@ -432,9 +434,17 @@ class SubEval {
 /**
  * Best hand from `cards` (5 to 7). `holeMask` marks which cards are hole cards
  * (the chosen five must include at least one). `noWild` ranks the printed
- * cards only.
+ * cards only. `wildCap`/`bugCap` lower the global three-wild, two-bug limits,
+ * as the PLO adaptations do.
  */
-export function bestHand(cards: Card[], n: number, holeMask = 0, noWild = false): HandView | null {
+export function bestHand(
+  cards: Card[],
+  n: number,
+  holeMask = 0,
+  noWild = false,
+  wildCap = 3,
+  bugCap = 2,
+): HandView | null {
   if (n < 5 || n > 7) return null;
   let bRank = -1;
   let bCat = -1;
@@ -448,6 +458,8 @@ export function bestHand(cards: Card[], n: number, holeMask = 0, noWild = false)
   const opts = buildOpts(cards, n, noWild);
   const ev = new SubEval();
   ev.opts = opts;
+  ev.wildCap = wildCap;
+  ev.bugCap = bugCap;
   const sub = new Int32Array(5);
   const idx = new Int32Array(5);
   const zeroWf = new Uint8Array(5);
@@ -550,4 +562,42 @@ export function bestHand(cards: Card[], n: number, holeMask = 0, noWild = false)
     holeFlags: bHoles,
     natural: bW === 0,
   };
+}
+
+/**
+ * PLO: exactly two hole cards and three board cards. `wildCap`/`bugCap`
+ * default to the Omaha adaptation's two wilds and one bug.
+ */
+export function bestPLO(
+  hole: Card[],
+  board: Card[],
+  noWild = false,
+  wildCap = 2,
+  bugCap = 1,
+): HandView | null {
+  if (hole.length < 2 || board.length < 3) return null;
+  const better = (a: HandView, b: HandView): boolean => {
+    const ra = catRank(a.cat);
+    const rb = catRank(b.cat);
+    if (ra !== rb) return ra > rb;
+    if (a.wilds !== b.wilds) return a.wilds < b.wilds;
+    return a.tb > b.tb;
+  };
+  let best: HandView | null = null;
+  for (let i = 0; i < hole.length - 1; i++)
+    for (let j = i + 1; j < hole.length; j++)
+      for (let a = 0; a < board.length - 2; a++)
+        for (let b = a + 1; b < board.length - 1; b++)
+          for (let c = b + 1; c < board.length; c++) {
+            const v = bestHand(
+              [hole[i], hole[j], board[a], board[b], board[c]],
+              5,
+              0,
+              noWild,
+              wildCap,
+              bugCap,
+            );
+            if (v && (!best || better(v, best))) best = v;
+          }
+  return best;
 }

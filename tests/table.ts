@@ -1,6 +1,6 @@
 // Table-screen checks: outs, per-seat equity bookkeeping, numeric hand names.
 import { Card, makeCard } from '../src/engine/cards';
-import { bestHand, setLadder, FULL_HOUSE, STRAIGHT } from '../src/engine/evaluate';
+import { bestHand, bestPLO, setLadder, FLUSH, FULL_HOUSE, STRAIGHT, TRIPS } from '../src/engine/evaluate';
 import { computeOuts } from '../src/engine/outs';
 import { simulate } from '../src/engine/equity';
 import { seatEquity } from '../src/engine/equityPool';
@@ -116,6 +116,45 @@ setLadder(true);
   ok(nameOfHand(FULL_HOUSE, [c(13, 3), c(13, 2), c(13, 0), c(4, 0), c(4, 1)]) === 'Ks full of 4s', `numeric full house name (${nameOfHand(FULL_HOUSE, [c(13, 3), c(13, 2), c(13, 0), c(4, 0), c(4, 1)])})`);
   const st = [c(10, 3), c(9, 2), c(8, 0), c(7, 1), c(6, 3)];
   ok(nameOfHand(STRAIGHT, st) === 'Straight, 10 high', `numeric straight name (${nameOfHand(STRAIGHT, st)})`);
+}
+
+// --- PLO: exactly two hole cards and three board cards ---------------
+{
+  // Kd Qc 4c 4d with Js Ts 9h 7c 6d: the king-high straight needs exactly two
+  // hole cards and three board cards.
+  const view = bestPLO([c(13, 1), c(12, 0), c(4, 0), c(4, 1)], [c(11, 3), c(10, 3), c(9, 2), c(7, 0), c(6, 1)]);
+  ok(!!view && view.cat === STRAIGHT, `PLO finds the king-high straight (${view ? nameOfHand(view.cat, view.printed) : 'none'})`);
+  // The board is a flush on its own, but PLO may play only three of the five.
+  const oneHole = bestPLO([c(14, 0), c(13, 1), c(8, 2), c(7, 2)], [c(13, 3), c(12, 3), c(9, 3), c(7, 3), c(6, 3)]);
+  ok(!!oneHole && oneHole.cat < FLUSH, `PLO refuses a board-only flush (${oneHole ? oneHole.cat : 'none'})`);
+  // Three cards to a board still leaves PLO with nothing.
+  ok(bestPLO([c(14, 1), c(3, 0)], [c(12, 3), c(11, 3), c(10, 3)]) !== null, 'PLO ranks two hole cards and a three-card flop');
+  ok(bestPLO([c(14, 1), c(3, 0)], [c(12, 3), c(11, 3)]) === null, 'PLO waits for a flop');
+}
+
+// --- PLO's two-wild cap ------------------------------------------------
+{
+  // Ah Kh 3c 3d 3s 7c 8d: the three 3s are three of a kind on their own, and
+  // all three as hearts make a flush, which needs the core game's three wilds.
+  const cards = [c(14, 2), c(13, 2), c(3, 0), c(3, 1), c(3, 3), c(7, 0), c(8, 1)];
+  ok(bestHand(cards, 7, 0, false)!.cat === FLUSH, 'core game: three suit wilds make the flush');
+  ok(bestHand(cards, 7, 0, false, 2, 1)!.cat === TRIPS, 'PLO cap of two wilds drops it to trip 3s');
+}
+
+// --- a behind hand drawing only to a chop -----------------------------
+{
+  // 9s 8s on Ts Jh Ad Qc is a queen-high straight; 8d 7d has no pair and no
+  // straight. Any nine gives the villain Q-J-T-9-8 using the 8d, which is the
+  // same queen-high straight, so the nines are chop outs and nothing wins.
+  const hero: [Card, Card] = [c(9, 3), c(8, 3)];
+  const villain: [Card, Card] = [c(8, 1), c(7, 1)];
+  const board = [c(10, 3), c(11, 2), c(14, 1), c(12, 0)];
+  const [h, v] = computeOuts([hero, villain], board, true);
+  ok(!h.behind, 'the queen-high straight is ahead');
+  ok(v.behind, 'the bare 8-7 is behind');
+  ok(v.clean.length === 0, `no clean outs for the bare 8-7 (${show(v.clean)})`);
+  const want = [c(9, 0), c(9, 1), c(9, 2)].sort((a, b) => a - b);
+  ok(show([...v.chop].sort((a, b) => a - b)) === show(want), `the three other nines are chop outs (${show(v.chop)})`);
 }
 
 setLadder(false);

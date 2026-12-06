@@ -1,34 +1,52 @@
 import { useMemo, useState } from 'react';
 import { Card, RANK_CHARS, SUIT_GLYPHS, isWildRank, parseCards, rankOf, suitOf } from '../engine/cards';
-import { bestHand, setLadder } from '../engine/evaluate';
+import { bestHand, bestPLO, setLadder } from '../engine/evaluate';
 import { handName, nameOfHand, tiebreakRanks, wildNotes } from '../engine/naming';
 import { PRESETS } from '../data/presets';
 import { CardFace, CardSlot } from '../components/CardView';
 import { CardPicker } from '../components/CardPicker';
 import { Btn, Panel, Segmented, Tag, cx } from '../components/ui';
 
+type Mode = 'nlh' | 'plo' | 'five';
+
+/** Hole slots are 0-3, board slots 4-8, so switching mode never moves a card. */
+const HOLE_SLOTS: Record<Mode, number[]> = { nlh: [0, 1], plo: [0, 1, 2, 3], five: [] };
+const BOARD_SLOTS: Record<Mode, number[]> = { nlh: [4, 5, 6, 7, 8], plo: [4, 5, 6, 7, 8], five: [0, 1, 2, 3, 4] };
+/** PLO adaptation: two wilds and one bug, not the three and two of the core game. */
+const PLO_WILD_CAP = 2;
+const PLO_BUG_CAP = 1;
+
 export default function HandLabScreen() {
-  const [wide, setWide] = useState(true);
-  const [cards, setCards] = useState<Array<Card | null>>(Array(5).fill(null));
+  const [mode, setMode] = useState<Mode>('nlh');
+  const [cards, setCards] = useState<Array<Card | null>>(Array(9).fill(null));
   const [pick, setPick] = useState<number | null>(null);
   const [fhOverFlush, setFhOverFlush] = useState(true);
 
-  const size = wide ? 7 : 5;
-  const filled = cards.slice(0, size).filter((c): c is Card => c !== null);
+  const holeSlots = HOLE_SLOTS[mode];
+  const boardSlots = BOARD_SLOTS[mode];
+  const holeCards = holeSlots.map((i) => cards[i]).filter((c): c is Card => c !== null && c !== undefined);
+  const boardCards = boardSlots.map((i) => cards[i]).filter((c): c is Card => c !== null && c !== undefined);
+  const filled = [...holeCards, ...boardCards];
 
-  const view = useMemo(() => {
+  const evaluate = (noWild: boolean): ReturnType<typeof bestHand> => {
     setLadder(fhOverFlush);
+    if (mode === 'plo') {
+      if (holeCards.length < 2 || boardCards.length < 3) return null;
+      return bestPLO(holeCards, boardCards, noWild, PLO_WILD_CAP, PLO_BUG_CAP);
+    }
     if (filled.length < 5) return null;
-    const holeMask = wide ? 0b0000011 : (1 << filled.length) - 1;
-    return bestHand(filled, filled.length, holeMask, false);
-  }, [filled, wide, fhOverFlush]);
+    const holeMask = mode === 'five' ? (1 << filled.length) - 1 : 0b0000011;
+    return bestHand(filled, filled.length, holeMask, noWild);
+  };
 
-  const naturalView = useMemo(() => {
-    if (filled.length < 5 || !view || view.wilds === 0) return null;
-    setLadder(fhOverFlush);
-    const holeMask = wide ? 0b0000011 : (1 << filled.length) - 1;
-    return bestHand(filled, filled.length, holeMask, true);
-  }, [filled, wide, view, fhOverFlush]);
+  const view = useMemo(
+    () => evaluate(false),
+    [mode, holeCards.join(), boardCards.join(), fhOverFlush],
+  );
+  const naturalView = useMemo(
+    () => (view && view.wilds > 0 ? evaluate(true) : null),
+    [mode, holeCards.join(), boardCards.join(), fhOverFlush, view],
+  );
 
   const setAt = (i: number, c: Card | null) =>
     setCards((prev) => {
@@ -40,8 +58,11 @@ export default function HandLabScreen() {
 
   const loadPreset = (cardsStr: string) => {
     const parsed = parseCards(cardsStr) ?? [];
-    const next: Array<Card | null> = Array(size).fill(null);
-    for (let i = 0; i < Math.min(parsed.length, size); i++) next[i] = parsed[i];
+    const next: Array<Card | null> = Array(9).fill(null);
+    const holeCount = holeSlots.length;
+    for (let i = 0; i < holeCount; i++) next[holeSlots[i]] = parsed[i] ?? null;
+    // Presets list the hole cards first, then the board.
+    for (let i = 0; i < boardSlots.length; i++) next[boardSlots[i]] = parsed[holeCount + i] ?? null;
     setCards(next);
   };
 
@@ -53,7 +74,11 @@ export default function HandLabScreen() {
       deck[i] = deck[j];
       deck[j] = t;
     }
-    setCards(deck.slice(0, size));
+    const next: Array<Card | null> = Array(9).fill(null);
+    let k = 0;
+    for (const i of holeSlots) next[i] = deck[k++];
+    for (const i of boardSlots) next[i] = deck[k++];
+    setCards(next);
   };
 
   const printedRow = view ? view.final.map((c, i) => ({ final: c, printed: view.printed[i], wild: view.wildFlags[i], i })) : [];
@@ -63,30 +88,36 @@ export default function HandLabScreen() {
       <div className="space-y-4">
         <Panel
           title="Hand lab"
-          hint={wide ? 'Seven cards: the first two are hole cards, the next five the board.' : 'Any five cards, ranked on their own.'}
+          hint={
+            mode === 'nlh'
+              ? 'Seven cards: the first two are hole cards, the next five the board. At least one hole card must play.'
+              : mode === 'plo'
+                ? 'PLO: four hole cards and five board cards. Exactly two hole cards and three board cards play, with at most two wilds and one bug.'
+                : 'Any five cards, ranked on their own.'
+          }
           right={
             <div className="flex items-center gap-2">
               <Segmented
-                value={wide ? 7 : 5}
+                value={mode}
                 onChange={(v) => {
-                  const n = Number(v);
-                  setWide(n === 7);
-                  setCards((c) => Array(n).fill(null).map((_, i) => c[i] ?? null));
+                  setMode(v as Mode);
+                  setPick(null);
                 }}
                 options={[
-                  { value: 7, label: '7 cards' },
-                  { value: 5, label: '5 cards' },
+                  { value: 'nlh', label: "Hold'em", title: 'Seven cards, two of them hole cards' },
+                  { value: 'plo', label: 'PLO', title: 'Four hole cards and a five-card board; two and three play' },
+                  { value: 'five', label: '5 cards', title: 'Any five cards, ranked on their own' },
                 ]}
               />
             </div>
           }
         >
           <div className="space-y-4">
-            {wide && (
+            {holeSlots.length > 0 && (
               <div>
                 <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Hole cards</div>
-                <div className="flex gap-2">
-                  {[0, 1].map((i) => (
+                <div className="flex flex-wrap gap-2">
+                  {holeSlots.map((i) => (
                     <CardSlot
                       key={i}
                       size="lg"
@@ -100,9 +131,9 @@ export default function HandLabScreen() {
               </div>
             )}
             <div>
-              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">{wide ? 'Board' : 'Cards'}</div>
+              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">{mode === 'five' ? 'Cards' : 'Board'}</div>
               <div className="flex flex-wrap gap-2">
-                {(wide ? [2, 3, 4, 5, 6] : [0, 1, 2, 3, 4]).map((i) => (
+                {boardSlots.map((i) => (
                   <CardSlot
                     key={i}
                     size="lg"
@@ -118,7 +149,7 @@ export default function HandLabScreen() {
               <Btn size="sm" onClick={deal}>
                 Deal random
               </Btn>
-              <Btn size="sm" variant="ghost" onClick={() => setCards(Array(size).fill(null))}>
+              <Btn size="sm" variant="ghost" onClick={() => setCards(Array(9).fill(null))}>
                 Clear
               </Btn>
               <div className="ml-auto">
@@ -156,6 +187,9 @@ export default function HandLabScreen() {
                   <div className="mt-1 text-xs text-slate-400">
                     {view.wilds === 0 ? 'Made with no wild cards.' : `${view.wilds} wild card${view.wilds === 1 ? '' : 's'} did the work.`}
                   </div>
+                  {mode === 'plo' && (
+                    <div className="mt-1 text-[11px] text-slate-500">Exactly two hole cards and three board cards.</div>
+                  )}
                   <div className="tnum mt-2 text-[11px] text-slate-500">
                     Tiebreak: {tiebreakRanks(view.tb).map((r, i) => `${RANK_CHARS[r - 2]}${i < 4 ? ' ' : ''}`).join('')}
                   </div>
@@ -230,7 +264,13 @@ export default function HandLabScreen() {
       {pick !== null && (
         <CardPicker
           used={used}
-          title={pick < 2 && wide ? 'Hole card' : wide ? `Board card ${pick - 1}` : `Card ${pick + 1}`}
+          title={
+            holeSlots.includes(pick)
+              ? `Hole card ${holeSlots.indexOf(pick) + 1}`
+              : mode === 'five'
+                ? `Card ${boardSlots.indexOf(pick) + 1}`
+                : `Board card ${boardSlots.indexOf(pick) + 1}`
+          }
           onPick={(c) => {
             setAt(pick, c);
             setPick(null);

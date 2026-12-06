@@ -157,18 +157,46 @@ export default function TableScreen() {
     setPick(null);
   };
 
-  const dealRandom = () => {
-    const deck = Array.from({ length: 52 }, (_, i) => i).filter((c) => !used.has(c));
+  /** Shuffled copy of the cards not in `exclude`. */
+  const draw = (count: number, exclude: Set<Card>): Card[] => {
+    const deck = Array.from({ length: 52 }, (_, i) => i).filter((c) => !exclude.has(c));
     for (let i = 0; i < deck.length; i++) {
       const j = i + Math.floor(Math.random() * (deck.length - i));
       const t = deck[i];
       deck[i] = deck[j];
       deck[j] = t;
     }
-    let k = 0;
-    setHero([deck[k++], deck[k++]]);
-    setBoard([deck[k++], deck[k++], deck[k++], null, null]);
+    return deck.slice(0, count);
+  };
+
+  const dealRandom = () => {
+    const cards = draw(7, used);
+    setHero([cards[0], cards[1]]);
+    setBoard([cards[2], cards[3], cards[4], null, null]);
     setKnown(blankKnown());
+  };
+
+  /** Deal the rest of the flop, else the turn, else the river. */
+  const boardDealLabel = boardCards.length >= 5 ? 'River dealt' : boardCards.length === 4 ? 'Deal river' : boardCards.length === 3 ? 'Deal turn' : 'Deal flop';
+  const dealBoard = () => {
+    const have = boardCards.length;
+    if (have >= 5) return;
+    const target = have < 3 ? 3 : have + 1;
+    const cards = draw(target - have, used);
+    setBoard((b) => {
+      const n = [...b];
+      let k = 0;
+      for (let i = have; i < target; i++) n[i] = cards[k++];
+      return n;
+    });
+  };
+
+  const dealSeat = (i: number) => {
+    const cur: Hole = i === 0 ? hero : known[i - 1] ?? [null, null];
+    const [a, b] = draw(2, without(cur[0], cur[1]));
+    const hole: Hole = [a, b];
+    if (i === 0) setHero(hole);
+    else setKnown((k) => k.map((h, j) => (j === i - 1 ? hole : h)));
   };
 
   const boardLabels = ['flop', 'flop', 'flop', 'turn', 'river'];
@@ -218,6 +246,9 @@ export default function TableScreen() {
                       <div className="mt-1 text-center text-[9px] uppercase tracking-wide text-slate-600">{boardLabels[i]}</div>
                     </div>
                   ))}
+                  <Btn size="sm" variant="ghost" onClick={dealBoard} disabled={boardCards.length >= 5} title="Deal the rest of the flop, then the turn, then the river">
+                    {boardDealLabel}
+                  </Btn>
                 </div>
                 <CardInput
                   cards={board}
@@ -258,7 +289,8 @@ export default function TableScreen() {
                       <span className={isHero ? 'text-emerald-300' : 'text-slate-500'}>{isHero ? 'You' : `Villain ${i}`}</span>
                       {!isHero && !pinnedHere && <span className="font-normal normal-case tracking-normal text-slate-600">random</span>}
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex items-start gap-2">
+                      <div className="flex gap-2">
                       {[0, 1].map((j) => (
                         <CardSlot
                           key={j}
@@ -279,6 +311,10 @@ export default function TableScreen() {
                           }}
                         />
                       ))}
+                      </div>
+                      <Btn size="sm" variant="ghost" onClick={() => dealSeat(i)} title="Deal two random cards for this seat">
+                        Deal
+                      </Btn>
                     </div>
                     <CardInput
                       cards={hole}
@@ -460,18 +496,39 @@ function OutsCell({ out, ready, boardLen }: { out?: SeatOuts; ready: boolean; bo
   if (!out) return <span className="text-[11px] text-slate-600">{boardLen < 3 ? 'Deal the flop' : '—'}</span>;
   if (out.note) return <span className="text-[11px] leading-snug text-slate-600">{out.note}</span>;
   if (!out.behind) return <Tag tone={out.level ? 'sky' : 'emerald'}>{out.level ? 'level' : 'ahead'}</Tag>;
+  const dead = out.clean.length === 0 && out.chop.length === 0;
   return (
     <div>
       <div className="text-[11px] text-slate-400">
         <span className="tnum text-lg font-semibold text-white">{out.clean.length}</span> outs
-        {out.chop.length > 0 && <span className="text-slate-500"> · {out.chop.length} chop</span>}
+        {out.chop.length > 0 && (
+          <span className="text-slate-500">
+            {' '}
+            · <span className="tnum">{out.chop.length}</span> chop
+          </span>
+        )}
       </div>
-      <div className="mt-1 flex flex-wrap gap-1">
-        {out.clean.map((c) => (
-          <CardFace key={c} card={c} size="xs" />
-        ))}
-      </div>
-      {out.clean.length === 0 && <div className="text-[11px] text-rose-300/80">drawing dead to win</div>}
+      {out.clean.length > 0 && (
+        <div className="mt-1 flex flex-wrap gap-1">
+          {out.clean.map((c) => (
+            <CardFace key={c} card={c} size="xs" />
+          ))}
+        </div>
+      )}
+      {out.chop.length > 0 && (
+        <div className="mt-1">
+          <div className="text-[9px] uppercase tracking-wide text-slate-600">chop</div>
+          <div className="mt-0.5 flex flex-wrap gap-1 opacity-80">
+            {out.chop.map((c) => (
+              <CardFace key={c} card={c} size="xs" />
+            ))}
+          </div>
+        </div>
+      )}
+      {dead && <div className="text-[11px] text-rose-300/80">drawing dead to win</div>}
+      {!dead && out.clean.length === 0 && (
+        <div className="text-[11px] text-amber-300/80">only a chop is live</div>
+      )}
     </div>
   );
 }
