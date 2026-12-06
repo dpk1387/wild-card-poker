@@ -35,7 +35,9 @@ function decide(cell: Cell): { action: Action; ev: number } {
   return { action, ev };
 }
 
-const fmt = (v: number) => v.toFixed(2);
+/** A banned action is stored as a huge negative EV; show nothing instead. */
+const BANNED = -1e6;
+const fmt = (v: number) => (v < BANNED ? '\u2014' : v.toFixed(2));
 
 export default function ChartsScreen() {
   const [eq, setEq] = useState<EqKey>('limp');
@@ -178,8 +180,8 @@ export default function ChartsScreen() {
             </ul>
             <div className="mt-2 border-t border-[#242a31] pt-2 text-[10px] leading-relaxed text-slate-500">
               Raising past 1× pot and jamming are never the best size here: 100 units deep they need almost the
-              whole field to fold, and it does not. The size comes from the solve, so it can differ by position
-              and by equilibrium.
+              whole field to fold, and it does not. Every seat is solved at the same fixed size, so the seats
+              can be compared directly: each one opens at least as wide as the seat in front of it.
             </div>
           </div>
 

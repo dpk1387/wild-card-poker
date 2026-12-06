@@ -8,7 +8,7 @@ function check(ok: boolean, label: string) {
   } else console.log(`ok ${label}`);
 }
 
-const seats = ['UTG', 'UTG+1', 'UTG+2', 'LJ'] as const;
+const seats = ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO'] as const;
 for (const eq of ['limp', 'raise'] as const) {
   for (const seat of seats) {
     const r = RANGES.equilibria[eq].seats[seat];
@@ -33,10 +33,16 @@ check(a < 30, `limp equilibrium raises few classes (${a})`);
 check(b >= 25, `raise-or-fold equilibrium raises many classes (${b})`);
 check(raiseUTG.AA[2] > 0, 'AA is a raise in the raise-or-fold equilibrium');
 
-// A given equilibrium is monotone: later seats raise at least as often as UTG.
-const count = (eq: 'limp' | 'raise', seat: (typeof seats)[number]) =>
-  Object.values(RANGES.equilibria[eq].seats[seat]!.cells).filter(raising).length;
-check(count('raise', 'UTG+1') + 1 >= count('raise', 'UTG'), 'UTG+1 opens at least as wide as UTG');
+// Both equilibria are solved at one fixed size, so in the raise-or-fold chart each
+// seat must open at least as wide as the seat in front of it.
+const count = (seat: (typeof seats)[number]) =>
+  Object.values(RANGES.equilibria.raise.seats[seat]!.cells).filter(raising).length;
+const openCounts = seats.map(count);
+check(
+  openCounts.every((n, i) => i === 0 || n >= openCounts[i - 1]),
+  `raise-or-fold opens widen by seat (${openCounts.join(', ')})`,
+);
+check(openCounts[5] > openCounts[0] + 5, 'CO opens clearly wider than UTG');
 // Limping is banned in the second equilibrium, so no class may choose a call there.
 const callsInRaise = Object.values(raiseUTG).filter((c) => c[1] > Math.max(c[0], c[2])).length;
 check(callsInRaise === 0, `no calls in the raise-or-fold equilibrium (${callsInRaise})`);
