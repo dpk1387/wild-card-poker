@@ -237,6 +237,25 @@ export default function App() {
 
             <div className="flex flex-wrap items-center gap-4">
               <div className="w-56">
+                <div className="text-xs font-semibold text-slate-200">Quads cap</div>
+                <div className="text-[11px] leading-snug text-slate-500">
+                  {settings.rules.quadsCap
+                    ? 'Four of a kind may use at most one wild card (rule 9.1).'
+                    : 'Four of a kind may use up to the normal three wilds.'}
+                </div>
+              </div>
+              <Segmented
+                value={settings.rules.quadsCap ? 'on' : 'off'}
+                onChange={(v) => settings.setRules({ ...settings.rules, quadsCap: v === 'on' })}
+                options={[
+                  { value: 'off', label: 'Disabled', title: 'The core rules: a quad may be made with wilds' },
+                  { value: 'on', label: 'Enabled', title: 'Rule 9.1: four of a kind uses at most one wild card' },
+                ]}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="w-56">
                 <div className="text-xs font-semibold text-slate-200">Super Hold'em</div>
                 <div className="text-[11px] leading-snug text-slate-500">Wild cap for the three-hole-card game.</div>
               </div>
@@ -251,8 +270,8 @@ export default function App() {
             </div>
 
             <div className="text-[11px] leading-snug text-slate-600">
-              The four rank choices apply wherever a hand is ranked. The deal-frequency tables on the Odds tab are
-              fixed counts and always describe the default rules.
+              The rank and cap choices apply wherever a hand is ranked. The deal-frequency tables on the Odds tab
+              are fixed counts and always describe the default rules.
             </div>
           </div>
         )}

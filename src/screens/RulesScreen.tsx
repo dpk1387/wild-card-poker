@@ -56,7 +56,7 @@ function split(text: string): Block[] {
 }
 
 /** Undo the backslash escapes a document export leaves behind. */
-const unescape = (s: string) => s.replace(/\\([\\`*_{}[\]()#+\-.!>|])/g, '$1');
+const unescape = (s: string) => s.replace(/\\([\\`*_{}[\]()#+\-.!>|=~<>])/g, '$1');
 
 const MD_HEAD = /^\*\*(\d+(?:\.\d+)*)\*\*\s*(.*)$/;
 
@@ -91,52 +91,145 @@ function splitMd(text: string): Block[] {
   return blocks;
 }
 
-/** Bold **spans**, nothing else: enough for the rulebook's own markup. */
+/** Bold **spans** and `code`, enough for the rulebook's own markup. */
 function inline(line: string, key: number) {
-  const parts = line.split('**');
+  const parts = line.split(/\*\*|`/);
   if (parts.length === 1) return line;
   return (
     <span key={key}>
-      {parts.map((p, i) => (i % 2 ? <span key={i} className="font-semibold text-slate-100">{p}</span> : p))}
+      {parts.map((p, i) => {
+        if (!p) return null;
+        const mode = i % 4;
+        if (mode === 1) return <span key={i} className="font-semibold text-slate-100">{p}</span>;
+        if (mode === 3)
+          return (
+            <code key={i} className="rounded bg-[#15181d] px-1 py-0.5 font-mono text-[11px] text-slate-200">
+              {p}
+            </code>
+          );
+        return p;
+      })}
     </span>
+  );
+}
+
+const TABLE_SEP = /^\|[\s:|-]+\|$/;
+
+/** One markdown pipe table, header row included. */
+function MdTable({ head, rows, k }: { head: string[]; rows: string[][]; k: number }) {
+  return (
+    <div key={k} className="my-2 overflow-x-auto">
+      <table className="w-full border-collapse text-[11.5px] leading-snug">
+        <thead>
+          <tr>
+            {head.map((c, i) => (
+              <th
+                key={i}
+                className="border-b border-[#2a2f37] px-2 py-1.5 text-left font-semibold text-slate-200"
+              >
+                {inline(c, i)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, j) => (
+            <tr key={j} className="odd:bg-white/[0.02]">
+              {head.map((_, i) => (
+                <td key={i} className="border-b border-[#22272e] px-2 py-1.5 text-slate-300">
+                  {inline(r[i] ?? '', i)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
 function MdBody({ lines }: { lines: string[] }) {
   const out: ReactElement[] = [];
-  let fence: string[] | null = null;
-  lines.forEach((raw, i) => {
-    if (raw.trimStart().startsWith('```')) {
-      if (fence) {
-        out.push(
-          <pre key={i} className="my-2 overflow-x-auto rounded-md border border-[#2a2f37] bg-[#15181d] p-3 font-mono text-[11.5px] leading-relaxed text-slate-300">
-            {fence.join('\n')}
-          </pre>,
-        );
-        fence = null;
-      } else fence = [];
-      return;
+  const cell = (l: string) =>
+    l
+      .trim()
+      .replace(/^\|/, '')
+      .replace(/\|$/, '')
+      .split('|')
+      .map((c) => c.trim());
+
+  let i = 0;
+  while (i < lines.length) {
+    const raw = lines[i];
+    const t = raw.trim();
+
+    if (t.startsWith('```')) {
+      const code: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith('```')) code.push(lines[i++]);
+      i++;
+      out.push(
+        <pre
+          key={i}
+          className="my-2 overflow-x-auto rounded-md border border-[#2a2f37] bg-[#15181d] p-3 font-mono text-[11.5px] leading-relaxed text-slate-300"
+        >
+          {code.join('\n')}
+        </pre>,
+      );
+      continue;
     }
-    if (fence) {
-      fence.push(raw);
-      return;
+
+    if (!t) {
+      i++;
+      continue;
     }
-    if (!raw.trim()) return;
+
+    const h = /^(#{1,6})\s+(.*)$/.exec(t);
+    if (h) {
+      const level = h[1].length;
+      out.push(
+        <div
+          key={i}
+          className={cx(
+            'mt-3 mb-1 font-semibold text-slate-100',
+            level <= 3 ? 'text-[13px] uppercase tracking-wide' : 'text-[12.5px]',
+          )}
+        >
+          {inline(h[2], i)}
+        </div>,
+      );
+      i++;
+      continue;
+    }
+
+    if (t.startsWith('|') && TABLE_SEP.test((lines[i + 1] ?? '').trim())) {
+      const head = cell(t);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && lines[i].trim().startsWith('|')) rows.push(cell(lines[i++]));
+      out.push(<MdTable key={i} k={i} head={head} rows={rows} />);
+      continue;
+    }
+
     const bullet = /^\s*[-*]\s+(.*)$/.exec(raw);
-    if (bullet)
+    if (bullet) {
       out.push(
         <div key={i} className="ml-3 flex gap-2 text-[12.5px] leading-[1.7] text-slate-300">
           <span className="text-slate-600">•</span>
           <span>{inline(bullet[1], i)}</span>
         </div>,
       );
-    else
-      out.push(
-        <p key={i} className="my-1 text-[12.5px] leading-[1.7] text-slate-300">
-          {inline(raw, i)}
-        </p>,
-      );
-  });
+      i++;
+      continue;
+    }
+
+    out.push(
+      <p key={i} className="my-1 text-[12.5px] leading-[1.7] text-slate-300">
+        {inline(raw, i)}
+      </p>,
+    );
+    i++;
+  }
   return <>{out}</>;
 }
 

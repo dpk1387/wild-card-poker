@@ -23,6 +23,11 @@ export interface GameRules {
   five: FiveMode;
   /** Super Hold'em wild cap: one wild, or two wilds of which one may be a bug. */
   superWilds: 1 | 2;
+  /**
+   * Rule 9.1 in part: four of a kind may use at most one wild card. Five of a
+   * kind is left alone, so the ladder does not move.
+   */
+  quadsCap: boolean;
 }
 
 export const DEFAULT_RULES: GameRules = {
@@ -31,6 +36,7 @@ export const DEFAULT_RULES: GameRules = {
   four: 'four',
   five: 'wild',
   superWilds: 1,
+  quadsCap: false,
 };
 
 const TWO: TwoMode[] = ['ace', 'king', 'natural'];
@@ -52,6 +58,7 @@ export function readRules(raw: string | null): GameRules {
       four,
       five: FIVE.includes(o.five as FiveMode) ? (o.five as FiveMode) : 'wild',
       superWilds: o.superWilds === 2 ? 2 : 1,
+      quadsCap: o.quadsCap === true,
     };
   } catch {
     return { ...DEFAULT_RULES };
@@ -59,4 +66,5 @@ export function readRules(raw: string | null): GameRules {
 }
 
 /** Short identity for a rule set, for cache keys and effect dependencies. */
-export const ruleKey = (r: GameRules): string => `${r.two}-${r.three}-${r.four}-${r.five}-${r.superWilds}`;
+export const ruleKey = (r: GameRules): string =>
+  `${r.two}-${r.three}-${r.four}-${r.five}-${r.superWilds}-${r.quadsCap ? 'quads1' : 'quadsany'}`;

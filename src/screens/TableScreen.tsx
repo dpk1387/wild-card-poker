@@ -220,10 +220,10 @@ export default function TableScreen() {
   };
 
   const boardLabels = ['flop', 'flop', 'flop', 'turn', 'river'];
-  // Three hole cards need a wider first column, which also pushes the equity
-  // block to the right; the win/chop/lose bar is capped so it stays readable.
+  // Three and four hole cards need a wider first column, which also pushes the
+  // equity block to the right; the win/chop/lose bar is capped so it stays readable.
   const columns =
-    holeN === 3
+    holeN >= 3
       ? 'grid gap-3 lg:grid-cols-[186px_minmax(0,1fr)_150px_190px] lg:gap-4'
       : 'grid gap-3 lg:grid-cols-[130px_minmax(0,1fr)_170px_216px] lg:gap-4';
 
@@ -236,10 +236,11 @@ export default function TableScreen() {
           <div className="flex flex-wrap items-center gap-2">
             <Segmented
               value={variant}
-              onChange={(v) => chooseVariant(v === 'super' ? 'super' : 'nlh')}
+              onChange={(v) => chooseVariant(v)}
               options={[
                 { value: 'nlh', label: "Hold'em", title: 'Two hole cards' },
                 { value: 'super', label: "Super Hold'em", title: 'Three hole cards, use one, two or all three' },
+                { value: 'plo', label: 'Omaha', title: 'Four hole cards, exactly two of them plus three board cards' },
               ]}
             />
             {exact && <Tag tone="sky">exact</Tag>}
@@ -248,7 +249,7 @@ export default function TableScreen() {
         }
       >
         <div className="overflow-x-auto">
-          <div className={holeN === 3 ? 'min-w-[940px]' : 'min-w-[880px]'}>
+          <div className={holeN >= 3 ? 'min-w-[940px]' : 'min-w-[880px]'}>
             <div className={cx(columns, 'hidden pb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500 lg:grid')}>
               <div>Hole cards</div>
               <div>Equity · win / chop / lose</div>
@@ -356,7 +357,11 @@ export default function TableScreen() {
                       max={holeN}
                       used={without(...hole)}
                       onSet={(cards) => (isHero ? setHeroCards(cards) : setKnownCards(i - 1, cards))}
-                      placeholder={isHero ? (holeN === 2 ? 'As Kh' : 'As Kh Qd') : holeN === 2 ? 'Ks Qd' : 'Ks Qd Jc'}
+                      placeholder={
+                        isHero
+                          ? holeN === 2 ? 'As Kh' : holeN === 3 ? 'As Kh Qd' : 'As Kh Qd Jc'
+                          : holeN === 2 ? 'Ks Qd' : holeN === 3 ? 'Ks Qd Jc' : 'Ks Qd Jc Th'
+                      }
                       className="mt-2 max-w-[150px]"
                     />
                     <Btn
@@ -364,7 +369,7 @@ export default function TableScreen() {
                       variant="ghost"
                       className="mt-1"
                       onClick={() => dealSeat(i)}
-                      title={holeN === 2 ? 'Deal two random cards for this seat' : 'Deal three random cards for this seat'}
+                      title={`Deal ${holeN} random cards for this seat`}
                     >
                       Deal
                     </Btn>
@@ -377,7 +382,7 @@ export default function TableScreen() {
                       <>
                         {!heroComplete && (
                           <p className="py-4 text-sm text-slate-500">
-                            Pick {holeN === 2 ? 'both' : 'all three'} hole cards and the equity appears here, live.
+                            Pick all {holeN} hole cards and the equity appears here, live.
                           </p>
                         )}
                         {heroComplete && agg?.error && <p className="py-2 text-sm text-rose-300">{agg.error}</p>}

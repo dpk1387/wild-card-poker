@@ -11,6 +11,7 @@ import {
   QUADS,
   STRAIGHT,
   TRIPS,
+  TWO_PAIR,
 } from '../src/engine/evaluate';
 import { DEFAULT_RULES } from '../src/engine/rules';
 import { evalHole, holeCount } from '../src/engine/variant';
@@ -232,6 +233,36 @@ setLadder(true);
   const shBoard = parseCards('9c 9h Ks Qd 8c')!;
   ok(bestSuper(sh, shBoard)!.cat === QUADS, 'super at one wild: two 9s and a wild make quads');
   ok(bestSuper(sh, shBoard, false, 2, 1)!.cat === FIVE_KIND, 'super at two wilds: five 9s');
+}
+
+// --- the quads cap: four of a kind may use at most one wild -----------
+{
+  const CAP = { ...DEFAULT_RULES, quadsCap: true };
+  const quadsPair = parseCards('Ks Kh 5c 5d 9c')!; // two 5s as kings
+  ok(bestHand(quadsPair, 5, 0, false, 3, 2, DEFAULT_RULES)!.cat === QUADS, 'quads may use two wilds by default');
+  ok(
+    bestHand(quadsPair, 5, 0, false, 3, 2, CAP)!.cat === FULL_HOUSE,
+    'with the quads cap the same hand falls back to a full house',
+  );
+  const fiveKings = parseCards('Ks Kh 5c 5d Kd')!;
+  ok(bestHand(fiveKings, 5, 0, false, 3, 2, CAP)!.cat === FIVE_KIND, 'five of a kind is not capped');
+  const oneWild = parseCards('Ks Kh Kd 5c 9c')!; // one 5 as a king
+  ok(bestHand(oneWild, 5, 0, false, 3, 2, CAP)!.cat === QUADS, 'one wild still makes quads under the cap');
+}
+
+// --- Omaha: exactly two hole cards and three board cards --------------
+{
+  const hole = parseCards('As Ah 2c 7d')!;
+  const board = parseCards('Ks Kh Kd 3c 4s')!;
+  ok(bestPLO(hole, board, false, 2, 1, DEFAULT_RULES)!.cat === QUADS, 'Omaha: a wild hole card can complete quads');
+  // Four nines on the board would be quads if the board could play; two hole
+  // cards and three board cards can only be trips.
+  const quadBoard = parseCards('9s 9h 9d 9c Ks')!;
+  const junk = parseCards('3c 4d 6h 8s')!;
+  ok(bestPLO(junk, quadBoard, false, 2, 1, DEFAULT_RULES)!.cat === TRIPS, 'Omaha: the board never plays');
+  ok(holeCount('plo') === 4, 'Omaha deals four hole cards');
+  ok(evalHole(hole, parseCards('Ks Kh')!, 'plo', false, DEFAULT_RULES) === null, 'Omaha waits for the flop');
+  ok(evalHole(hole, parseCards('Ks Kh 3c 4s 7d')!, 'plo', false, DEFAULT_RULES) !== null, 'Omaha ranks a five-card board');
 }
 
 setLadder(false);

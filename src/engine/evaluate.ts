@@ -14,9 +14,9 @@
 import { Card, makeCard, rankOf, suitOf } from './cards';
 import { GameRules } from './rules';
 
-/** The two evaluator switches; everything else about the game is fixed. */
-type WildRules = Pick<GameRules, 'two' | 'three' | 'four' | 'five'>;
-const NO_RULES: WildRules = { two: 'king', three: 'wild', four: 'four', five: 'wild' };
+/** The evaluator switches each house rule flips; everything else is fixed. */
+type WildRules = Pick<GameRules, 'two' | 'three' | 'four' | 'five' | 'quadsCap'>;
+const NO_RULES: WildRules = { two: 'king', three: 'wild', four: 'four', five: 'wild', quadsCap: false };
 
 export const HIGH = 0;
 export const PAIR = 1;
@@ -266,6 +266,7 @@ class SubEval {
   bugCap = 2;
   twoAsAce = false;
   fourAsAce = false;
+  quadsCap = false;
 
   opts: Option[][] = [];
   fo: Option[][] = [[], [], [], [], []];
@@ -412,6 +413,10 @@ class SubEval {
     }
     key5(cur, wf);
     if (v5cat < 0) return;
+    // Rule 9.1, the quads half: four of a kind may not lean on two wilds. The
+    // other readings of this subset are still searched, so the hand falls back
+    // to trips or two pair instead of disappearing.
+    if (this.quadsCap && v5cat === QUADS && w > 1) return;
     if (this.has4) {
       for (let i = 0; i < 5; i++) {
         const p = pr[i];
@@ -492,6 +497,7 @@ export function bestHand(
   ev.bugCap = bugCap;
   ev.twoAsAce = rules.two === 'ace';
   ev.fourAsAce = rules.four === 'ace';
+  ev.quadsCap = rules.quadsCap === true;
   const sub = new Int32Array(5);
   const idx = new Int32Array(5);
   const zeroWf = new Uint8Array(5);

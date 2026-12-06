@@ -47,7 +47,7 @@ export function validate(spec: Omit<SimSpec, 'trials' | 'seed'>): string | null 
   const used = new Set<number>();
   const all = [...spec.hero, ...spec.board, ...spec.known.flat()];
   const holeN = holeCount(spec.variant);
-  if (spec.hero.length !== holeN) return holeN === 2 ? 'Pick both hole cards.' : 'Pick all three hole cards.';
+  if (spec.hero.length !== holeN) return holeN === 2 ? 'Pick both hole cards.' : `Pick all ${holeN} hole cards.`;
   if (spec.known.some((h) => h.length !== holeN)) return 'A pinned hand has the wrong number of cards.';
   if (spec.hero.some((c) => c < 0 || c > 51)) return 'Pick both hole cards.';
   for (const c of all) {
