@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactElement } from 'react';
 import core from '../data/rules/wild_poker_rules.txt?raw';
 import plo from '../data/rules/wild_plo_rules.txt?raw';
 import section10 from '../data/rules/wild_rules_section10.txt?raw';
 import section10b from '../data/rules/wild_rules_section10_2_3.txt?raw';
+import master from '../../Game Rules.md?raw';
 import { Panel, Btn, cx } from '../components/ui';
 import { useLiveRules, type RuleDocId } from '../data/rulesLive';
 
@@ -11,9 +12,18 @@ interface Doc {
   name: string;
   blurb: string;
   text: string;
+  /** The master rulebook is markdown; the delivered documents are plain text. */
+  md?: boolean;
 }
 
 const DOCS: Doc[] = [
+  {
+    id: 'full',
+    name: 'Official rulebook',
+    blurb: 'The master document. Edit Game Rules.md in the repository and this tab follows.',
+    text: master,
+    md: true,
+  },
   { id: 'core', name: "Hold'em", blurb: 'Sections 1 to 9: the whole game, showdown order and edge cases.', text: core },
   { id: 's10', name: 'Section 10.1', blurb: 'Omaha, 2 + 3 from nine cards, plus five- and six-card Omaha.', text: section10 },
   { id: 's10b', name: 'Sections 10.2-10.4', blurb: 'Super Hold\u2019em, seven-card stud, and what a variant has to keep.', text: section10b },
@@ -45,18 +55,103 @@ function split(text: string): Block[] {
   return blocks;
 }
 
+/** Undo the backslash escapes a document export leaves behind. */
+const unescape = (s: string) => s.replace(/\\([\\`*_{}[\]()#+\-.!>|])/g, '$1');
+
+const MD_HEAD = /^\*\*(\d+(?:\.\d+)*)\*\*\s*(.*)$/;
+
+/** Split the markdown rulebook on "## " headings and numbered **n.n** clauses. */
+function splitMd(text: string): Block[] {
+  const blocks: Block[] = [];
+  const push = () => {
+    if (cur.head || cur.body.some((l) => l.trim())) blocks.push(cur);
+  };
+  let cur: Block = { key: 'pre', head: null, number: null, body: [] };
+  let fence = false;
+  for (const line of text.split('\n')) {
+    if (line.trimStart().startsWith('```')) fence = !fence;
+    if (fence) {
+      cur.body.push(line);
+      continue;
+    }
+    const h = /^##\s+(.*)$/.exec(line);
+    const n = MD_HEAD.exec(line);
+    if (h) {
+      push();
+      const t = unescape(h[1]).replace(/^\d+\.\s*/, '').trim();
+      cur = { key: `h${blocks.length}`, head: t, number: null, body: [] };
+    } else if (n && unescape(n[2]).length > 0) {
+      push();
+      cur = { key: `c${n[1]}`, head: unescape(n[2]).replace(/^\s*[-–]\s*/, ''), number: n[1], body: [] };
+    } else {
+      cur.body.push(unescape(line));
+    }
+  }
+  push();
+  return blocks;
+}
+
+/** Bold **spans**, nothing else: enough for the rulebook's own markup. */
+function inline(line: string, key: number) {
+  const parts = line.split('**');
+  if (parts.length === 1) return line;
+  return (
+    <span key={key}>
+      {parts.map((p, i) => (i % 2 ? <span key={i} className="font-semibold text-slate-100">{p}</span> : p))}
+    </span>
+  );
+}
+
+function MdBody({ lines }: { lines: string[] }) {
+  const out: ReactElement[] = [];
+  let fence: string[] | null = null;
+  lines.forEach((raw, i) => {
+    if (raw.trimStart().startsWith('```')) {
+      if (fence) {
+        out.push(
+          <pre key={i} className="my-2 overflow-x-auto rounded-md border border-[#2a2f37] bg-[#15181d] p-3 font-mono text-[11.5px] leading-relaxed text-slate-300">
+            {fence.join('\n')}
+          </pre>,
+        );
+        fence = null;
+      } else fence = [];
+      return;
+    }
+    if (fence) {
+      fence.push(raw);
+      return;
+    }
+    if (!raw.trim()) return;
+    const bullet = /^\s*[-*]\s+(.*)$/.exec(raw);
+    if (bullet)
+      out.push(
+        <div key={i} className="ml-3 flex gap-2 text-[12.5px] leading-[1.7] text-slate-300">
+          <span className="text-slate-600">•</span>
+          <span>{inline(bullet[1], i)}</span>
+        </div>,
+      );
+    else
+      out.push(
+        <p key={i} className="my-1 text-[12.5px] leading-[1.7] text-slate-300">
+          {inline(raw, i)}
+        </p>,
+      );
+  });
+  return <>{out}</>;
+}
+
 export default function RulesScreen() {
-  const [docId, setDocId] = useState<RuleDocId>('core');
+  const [docId, setDocId] = useState<RuleDocId>('full');
   const [q, setQ] = useState('');
   const scroller = useRef<HTMLDivElement>(null);
   const live = useLiveRules();
   const docs = DOCS.map((d) => (live.text[d.id] ? { ...d, text: live.text[d.id]! } : d));
   const doc = docs.find((d) => d.id === docId)!;
-  const blocks = useMemo(() => split(doc.text), [doc.text]);
+  const blocks = useMemo(() => (doc.md ? splitMd(doc.text) : split(doc.text)), [doc.text, doc.md]);
   const toc = blocks.filter((b) => b.head);
 
   const filtered = q.trim()
-    ? toc.filter((b) => `${b.number} ${b.head}`.toLowerCase().includes(q.trim().toLowerCase()))
+    ? toc.filter((b) => `${b.number ?? ''} ${b.head}`.toLowerCase().includes(q.trim().toLowerCase()))
     : toc;
 
   const jump = (key: string) => {
@@ -79,18 +174,17 @@ export default function RulesScreen() {
                   scroller.current?.scrollTo({ top: 0 });
                 }}
                 className={cx(
-                  'w-full rounded-lg border px-3 py-2 text-left transition',
-                  docId === d.id ? 'border-emerald-800/70 bg-emerald-500/5' : 'border-transparent hover:bg-[#22272f]',
+                  'block w-full rounded px-2 py-1.5 text-left text-xs leading-snug transition',
+                  d.id === docId ? 'bg-emerald-500/10 text-emerald-200' : 'text-slate-400 hover:bg-[#2a2f37] hover:text-slate-100',
                 )}
               >
-                <div className={cx('text-sm font-medium', docId === d.id ? 'text-emerald-200' : 'text-slate-200')}>{d.name}</div>
-                <div className="mt-0.5 text-[11px] leading-relaxed text-slate-500">{d.blurb}</div>
+                <div className="font-semibold">{d.name}</div>
+                <div className="text-[10.5px] text-slate-500">{d.blurb}</div>
               </button>
             ))}
           </div>
         </Panel>
-
-        <Panel title="Contents">
+        <Panel title="Sections">
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -138,7 +232,7 @@ export default function RulesScreen() {
           </Btn>
         </div>
         <div className="rounded-lg border border-amber-900/40 bg-amber-500/5 px-3 py-2 text-[11px] leading-relaxed text-amber-200/80">
-          These are the delivered documents, unedited. They print flush above full house; your own copy flips that, and the calculators here default to
+          The official rulebook prints flush above full house; your own copy flips that, and the calculators here default to
           <span className="font-semibold text-amber-100"> full house above flush</span>. Switch to the printed order with the toggle on the other tabs.
         </div>
         <div className="rounded-xl border border-[#2a2f37] bg-[#1a1e24]">
@@ -150,12 +244,23 @@ export default function RulesScreen() {
             {blocks.map((b) => (
               <section key={b.key} id={`sec-${doc.id}-${b.key}`} className="scroll-mt-4">
                 {b.head && (
-                  <h3 className="mt-5 mb-1 text-[13px] font-semibold tracking-wide text-emerald-300">
-                    <span className="tnum mr-2 text-emerald-600">{b.number}</span>
+                  <h3
+                    className={cx(
+                      'mb-1 font-semibold tracking-wide text-emerald-300',
+                      b.number ? 'mt-4 text-[12.5px]' : 'mt-6 text-[13px]',
+                    )}
+                  >
+                    {b.number && <span className="tnum mr-2 text-emerald-600">{b.number}</span>}
                     {b.head}
                   </h3>
                 )}
-                <pre className="whitespace-pre-wrap break-words font-sans text-[12px] leading-[1.65] text-slate-300">{b.body.join('\n').replace(/^\n+|\n+$/g, '')}</pre>
+                {doc.md ? (
+                  <MdBody lines={b.body} />
+                ) : (
+                  <pre className="whitespace-pre-wrap break-words font-sans text-[12px] leading-[1.65] text-slate-300">
+                    {b.body.join('\n').replace(/^\n+|\n+$/g, '')}
+                  </pre>
+                )}
               </section>
             ))}
           </div>
