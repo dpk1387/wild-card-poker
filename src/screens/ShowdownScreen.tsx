@@ -52,7 +52,7 @@ export default function ShowdownScreen() {
             <Segmented
               value={variant}
               onChange={(v) => {
-                const next = v === 'super' ? 'super' : 'nlh';
+                const next: Variant = v === 'super' ? 'super' : v === 'plo' ? 'plo' : 'nlh';
                 setVariant(next);
                 setPick(null);
                 setBoard([null, null, null, null, null]);
@@ -61,6 +61,7 @@ export default function ShowdownScreen() {
               options={[
                 { value: 'nlh', label: "Hold'em", title: 'Two hole cards' },
                 { value: 'super', label: "Super Hold'em", title: 'Three hole cards, use one, two or all three' },
+                { value: 'plo', label: 'Omaha', title: 'Four hole cards, exactly two of them and exactly three board cards' },
               ]}
             />
             <Segmented
@@ -171,7 +172,13 @@ export default function ShowdownScreen() {
                 </div>
               ) : (
 <p className="mt-3 text-[11px] text-slate-600">
-                    {boardCards.length !== 5 ? 'Fill the board first.' : holeN === 2 ? 'Pick both hole cards.' : 'Pick all three hole cards.'}
+                    {boardCards.length !== 5
+                      ? 'Fill the board first.'
+                      : holeN === 2
+                        ? 'Pick both hole cards.'
+                        : holeN === 3
+                          ? 'Pick all three hole cards.'
+                          : 'Pick all four hole cards.'}
                   </p>
               )}
             </div>

@@ -38,10 +38,15 @@ function decide(cell: Cell): { action: Action; ev: number } {
 /** A banned action is stored as a huge negative EV; show nothing instead. */
 const BANNED = -1e6;
 const fmt = (v: number) => (v < BANNED ? '\u2014' : v.toFixed(2));
+/** Whole-percent label for a frequency. */
+const pctInt = (v: number) => `${Math.round(100 * v)}%`;
+
+type Mode = 'pure' | 'mixed';
 
 export default function ChartsScreen() {
   const [eq, setEq] = useState<EqKey>('limp');
   const [seat, setSeat] = useState<Seat>('UTG');
+  const [mode, setMode] = useState<Mode>('mixed');
   const [hover, setHover] = useState<string | null>(null);
 
   const equilibrium = RANGES.equilibria[eq];
@@ -63,15 +68,36 @@ export default function ChartsScreen() {
     return rows;
   }, [range]);
 
+  /** The frequency mix of one hand; a seat solved before this column existed has none. */
+  const mixOf = (name: string): Cell | undefined => range?.mix?.[name];
+
+  // Pure counts each hand once, at its best action. Mixed adds up the
+  // frequencies instead, so a hand that folds 30% and calls 70% adds 0.3 and
+  // 0.7 of its combos: the two totals still sum to the same 1,326.
   const summary = useMemo(() => {
     const by: Record<Action, number> = { fold: 0, call: 0, raise: 0 };
-    if (range) for (const [name, cell] of Object.entries(range.cells)) by[decide(cell).action] += combosOf(name);
+    if (range)
+      for (const [name, cell] of Object.entries(range.cells)) {
+        const m = range.mix?.[name];
+        if (mode === 'mixed' && m) {
+          by.fold += m[0] * combosOf(name);
+          by.call += m[1] * combosOf(name);
+          by.raise += m[2] * combosOf(name);
+        } else by[decide(cell).action] += combosOf(name);
+      }
     return by;
-  }, [range]);
+  }, [range, mode]);
 
   const pct = (n: number) => ((100 * n) / 1326).toFixed(1);
-  const combos = (n: number) => n.toLocaleString('en-US');
+  const combos = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
+  /** A three-way split of the cell, left to right: fold, call, raise. */
+  const mixGradient = (m: Cell) => {
+    const a = Math.max(0, Math.min(100, m[0] * 100));
+    const b = Math.min(100, a + Math.max(0, m[1] * 100));
+    return `linear-gradient(to right, ${SWATCH.fold} 0% ${a}%, ${SWATCH.call} ${a}% ${b}%, ${raiseColour} ${b}% 100%)`;
+  };
   const hovered = hover && range ? range.cells[hover] : undefined;
+  const hoverMix = hover && range ? range.mix?.[hover] : undefined;
   const actionWord = (a: Action) => (a === 'raise' ? raiseLabel : a === 'fold' ? 'Fold' : 'Call');
 
   return (
@@ -79,8 +105,10 @@ export default function ChartsScreen() {
       <div className="rounded-xl border border-[#2a2f37] bg-[#15181d] p-4">
         <div className="mb-2 text-sm font-semibold text-slate-200">Preflop charts — 9-max NLH, ante game</div>
         <p className="mb-3 text-xs leading-relaxed text-slate-400">
-          Solved for a {RANGES.pot}-unit starting pot (one ante each plus a button ante), 100 units deep, with
-          unmixed (pure) strategies. Raise sizes are in antes: <span className="text-slate-300">Raise {size}</span>{' '}
+          Solved for a {RANGES.pot}-unit starting pot (one ante each plus a button ante), 100 units deep, in two
+          views: <span className="text-slate-300">Pure</span> gives each hand the one action with the highest EV,{' '}
+          <span className="text-slate-300">Mixed</span> gives the frequency of each action from the solver's
+          average strategy. Raise sizes are in antes: <span className="text-slate-300">Raise {size}</span>{' '}
           is {(size / RANGES.pot).toFixed(1)}× the starting pot. Every share counts real combos, not one vote per
           one of the 169 classes: a pair is 6 of the 1,326 combos, a suited hand 4, an offsuit hand 12.
         </p>
@@ -92,6 +120,14 @@ export default function ChartsScreen() {
             ]}
             value={eq}
             onChange={setEq}
+          />
+          <Segmented<Mode>
+            options={[
+              { value: 'pure', label: 'Pure', title: 'One action per hand: the highest-EV one. Where the EVs tie, which action a hand gets is arbitrary.' },
+              { value: 'mixed', label: 'Mixed', title: 'Frequency of each action, from the solver\u2019s average strategy' },
+            ]}
+            value={mode}
+            onChange={setMode}
           />
           <Segmented<Seat>
             options={SEATS.map((s) => ({
@@ -115,15 +151,28 @@ export default function ChartsScreen() {
             {grid.map((row, i) =>
               row.map(({ name, cell }, j) => {
                 const d = cell ? decide(cell) : null;
-                const bg = !cell ? SWATCH.out : d!.action === 'fold' ? SWATCH.fold : d!.action === 'call' ? SWATCH.call : raiseColour;
+                const mix = cell ? mixOf(name) : undefined;
+                const showMix = mode === 'mixed' && mix !== undefined;
+                const bg = !cell
+                  ? SWATCH.out
+                  : showMix
+                    ? mixGradient(mix!)
+                    : d!.action === 'fold'
+                      ? SWATCH.fold
+                      : d!.action === 'call'
+                        ? SWATCH.call
+                        : raiseColour;
                 return (
                   <div
                     key={`${i}-${j}`}
                     onMouseEnter={() => setHover(name)}
                     title={
                       cell
-                        ? `${name} — ${actionWord(d!.action)} (EV ${fmt(d!.ev)})` +
-                          `\nFold ${fmt(cell[0])} · Call ${fmt(cell[1])} · ${raiseLabel} ${fmt(cell[2])}`
+                        ? showMix
+                          ? `${name} — fold ${pctInt(mix![0])} · call ${pctInt(mix![1])} · raise ${pctInt(mix![2])}` +
+                            `\nAverage strategy; best single action ${actionWord(d!.action)} (EV ${fmt(d!.ev)})`
+                          : `${name} — ${actionWord(d!.action)} (EV ${fmt(d!.ev)})` +
+                            `\nFold ${fmt(cell[0])} · Call ${fmt(cell[1])} · ${raiseLabel} ${fmt(cell[2])}`
                         : name
                     }
                     className={cx(
@@ -187,6 +236,9 @@ export default function ChartsScreen() {
               </li>
             </ul>
             <div className="mt-2 border-t border-[#242a31] pt-2 text-[10px] leading-relaxed text-slate-500">
+              {mode === 'mixed'
+                ? 'Mixed paints each hand with its frequency split, left to right: fold, call, raise. A hand only mixes when the EV gap between its actions is inside the sampling noise, so a thin red or blue edge on a green cell means that hand is nearly a coin flip.'
+                : 'One colour, one action: the highest-EV choice. Where fold, call and raise are within noise of each other (most of the limped chart) that pick is close to a coin flip, so read the Mixed view for the stable answer.'}{' '}
               Raising past 1× pot and jamming are never the best size here: 100 units deep they need almost the
               whole field to fold, and it does not. Every seat is solved at the same fixed size, so the seats
               compare directly. The late seats open narrower because a raise earns little where the ante pot
@@ -199,6 +251,31 @@ export default function ChartsScreen() {
           <div className="rounded-xl border border-[#2a2f37] bg-[#15181d] p-3">
             <div className="mb-1 text-xs font-semibold text-slate-200">{hover ?? 'Hover a hand'}</div>
             {hovered ? (
+              mode === 'mixed' && hoverMix ? (
+                <div className="space-y-1.5 text-[11px] tabular-nums">
+                  {(
+                    [
+                      ['Fold', hoverMix[0], SWATCH.fold],
+                      ['Call / Check', hoverMix[1], SWATCH.call],
+                      [raiseLabel, hoverMix[2], raiseColour],
+                    ] as const
+                  ).map(([label, v, colour]) => (
+                    <div key={label}>
+                      <div className="flex justify-between text-slate-400">
+                        <span>{label}</span>
+                        <span>{pctInt(v)}</span>
+                      </div>
+                      <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-[#242a31]">
+                        <div className="h-full rounded-full" style={{ width: `${100 * v}%`, background: colour }} />
+                      </div>
+                    </div>
+                  ))}
+                  <div className="pt-1 text-[10px] leading-relaxed text-slate-600">
+                    {combosOf(hover ?? '')} combos · best single action {actionWord(decide(hovered).action)} (
+                    {fmt(decide(hovered).ev)})
+                  </div>
+                </div>
+              ) : (
               <div className="space-y-0.5 text-[11px] tabular-nums">
                 <div className="text-slate-300">
                   {actionWord(decide(hovered).action)}{' '}
@@ -211,6 +288,7 @@ export default function ChartsScreen() {
                 </div>
                 <div className="pt-1 text-[10px] text-slate-600">{combosOf(hover ?? '')} combos</div>
               </div>
+              )
             ) : (
               <div className="text-[11px] text-slate-500">EVs for each action appear here.</div>
             )}

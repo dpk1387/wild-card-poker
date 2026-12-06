@@ -12,6 +12,9 @@ import { useSettings } from './settings';
 import type { GameRules } from './engine/rules';
 import type { FiveMode, FourMode, ThreeMode, TwoMode } from './engine/rules';
 
+// The suit each wild rank is drawn with in the key: 2s 3h 4d 5c.
+const KEY_SUIT: Record<number, number> = { 2: 3, 3: 2, 4: 1, 5: 0 };
+
 const TABS = [
   { id: 'table', label: 'Table', el: <TableScreen /> },
   { id: 'lab', label: 'Hand lab', el: <HandLabScreen /> },
@@ -281,7 +284,7 @@ export default function App() {
             {wildHelp(settings.rules).map((w) => (
               <div key={w.rank} className="flex items-start gap-2.5 rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-3 py-2.5">
                 <div className="pt-0.5">
-                  <CardFace card={makeCard(w.rank, w.rank % 4 === 0 ? 0 : 3)} size="xs" wild printed={makeCard(w.rank, w.rank % 4 === 0 ? 0 : 3)} />
+                  <CardFace card={makeCard(w.rank, KEY_SUIT[w.rank] ?? 3)} size="xs" wild printed={makeCard(w.rank, KEY_SUIT[w.rank] ?? 3)} />
                 </div>
                 <div>
                   <div className="text-xs font-semibold text-slate-200">{w.rank}s</div>
