@@ -11,7 +11,8 @@ import { DEFAULT_RULES, GameRules } from './rules';
 export interface SeatOuts {
   /** The seat is not already level with or ahead of the best hand. */
   behind: boolean;
-  /** Unseen cards that make this seat the only best hand. */
+  /** Unseen cards that make this seat the only best hand. Filled for a seat
+   *  that is behind or level: a level seat's are the cards that take the pot. */
   clean: Card[];
   /** Unseen cards that make this seat tie for best. */
   chop: Card[];
@@ -79,7 +80,7 @@ export function computeOuts(
     level: cur.level[s],
     note: null,
   }));
-  if (out.every((o) => !o.behind)) return out;
+  if (out.every((o) => !o.behind && !o.level)) return out;
 
   const views: Array<HandView | null> = new Array(seats).fill(null);
   for (const c of FULL_DECK) {
@@ -99,7 +100,7 @@ export function computeOuts(
       if (v && compareHands(v, bv) === 0) winners++;
     }
     for (let s = 0; s < seats; s++) {
-      if (!out[s].behind) continue;
+      if (!out[s].behind && !out[s].level) continue;
       const v = views[s];
       if (!v || compareHands(v, bv) !== 0) continue;
       if (winners === 1) out[s].clean.push(c);

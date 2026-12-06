@@ -4,9 +4,10 @@ import { Aggregate, RunHandle, isExact, runEquity, seatEquity } from '../engine/
 import { SeatStats } from '../engine/equity';
 import { setLadder, CATEGORY_LABELS } from '../engine/evaluate';
 import { handName, wildCountLabel } from '../engine/naming';
-import { SeatOuts, computeOuts } from '../engine/outs';
+import { computeOuts } from '../engine/outs';
 import { Variant, evalHole, holeCount } from '../engine/variant';
-import { CardFace, CardSlot } from '../components/CardView';
+import { CardSlot } from '../components/CardView';
+import { OutsCell } from '../components/OutsCell';
 import { CardPicker } from '../components/CardPicker';
 import { CardInput } from '../components/CardInput';
 import { Btn, NumField, Panel, Segmented, Stat, Tag, cx, pct } from '../components/ui';
@@ -220,6 +221,7 @@ export default function TableScreen() {
   };
 
   const boardLabels = ['flop', 'flop', 'flop', 'turn', 'river'];
+  const heroT = heroStats ? heroStats.win + heroStats.tie + heroStats.lose : 0;
   // Three and four hole cards need a wider first column, which also pushes the
   // equity block to the right; the win/chop/lose bar is capped so it stays readable.
   const columns =
@@ -389,17 +391,12 @@ export default function TableScreen() {
                         {heroComplete && !agg && <p className="py-2 text-sm text-slate-500">Dealing…</p>}
                         {heroStats && t > 0 && (
                           <>
-                            <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+                            <div className={cx('flex flex-wrap items-end gap-x-6 gap-y-2', holeN >= 3 && 'lg:justify-end')}>
                               <div>
                                 <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Equity</div>
                                 <div className="tnum text-4xl font-semibold leading-none text-white">
                                   {(eq * 100).toFixed(2)}
                                   <span className="ml-1 text-xl text-slate-500">%</span>
-                                </div>
-                                <div className="mt-1 text-[11px] text-slate-500">
-                                  {t.toLocaleString()} trials{agg ? ` · ${agg.ms} ms` : ''}
-                                  {!exact && ` · ±${(margin * 100).toFixed(2)} pts`}
-                                  {exact && ' · every opposing hand counted'}
                                 </div>
                               </div>
                               <div className="grid grid-cols-3 gap-2">
@@ -408,7 +405,7 @@ export default function TableScreen() {
                                 <Stat label="Lose" value={pct(heroStats.lose / t, 1)} tone="lose" />
                               </div>
                             </div>
-                            <div className="mt-3 flex h-3 max-w-[420px] overflow-hidden rounded-full bg-[#2a2f37]">
+                            <div className={cx('mt-3 flex h-3 overflow-hidden rounded-full bg-[#2a2f37]', holeN >= 3 ? 'max-w-[200px]' : 'max-w-[420px]')}>
                               <div className="bg-emerald-500 transition-[width] duration-300" style={{ width: `${(heroStats.win / t) * 100}%` }} />
                               <div className="bg-amber-400 transition-[width] duration-300" style={{ width: `${(heroStats.tie / t) * 100}%` }} />
                               <div className="bg-rose-600 transition-[width] duration-300" style={{ width: `${(heroStats.lose / t) * 100}%` }} />
@@ -513,6 +510,20 @@ export default function TableScreen() {
             </span>
           )}
           <div className="ml-auto flex flex-wrap items-center gap-3">
+            <div className="text-right text-[10px] leading-tight text-slate-500">
+              {heroT > 0 ? (
+                <>
+                  <div>
+                    {heroT.toLocaleString()} trials{agg ? ` \u00b7 ${agg.ms} ms` : ''}
+                  </div>
+                  <div className="text-slate-600">
+                    {exact ? 'every opposing hand counted' : `\u00b1${(margin * 100).toFixed(2)} pts`}
+                  </div>
+                </>
+              ) : (
+                <div className="text-slate-600">No solve yet</div>
+              )}
+            </div>
             <NumField label="Players" value={players} min={2} max={MAX_SEATS} onChange={(n) => setPlayers(Math.max(2, Math.min(MAX_SEATS, Math.round(n))))} width="w-16" />
             <NumField
               label="Trials"
@@ -555,65 +566,6 @@ export default function TableScreen() {
       </Panel>
 
       {pick && <CardPicker used={used} title="Pick a card" onPick={(c) => place(pick, c)} onClose={() => setPick(null)} />}
-    </div>
-  );
-}
-
-function OutsCell({
-  out,
-  ready,
-  boardLen,
-  won,
-  chopped,
-}: {
-  out?: SeatOuts;
-  ready: boolean;
-  boardLen: number;
-  won: number;
-  chopped: number;
-}) {
-  if (!ready) return <span className="text-[11px] leading-snug text-slate-600">Pin every hand to count outs</span>;
-  if (!out) return <span className="text-[11px] text-slate-600">{boardLen < 3 ? 'Deal the flop' : '—'}</span>;
-  if (out.note) return <span className="text-[11px] leading-snug text-slate-600">{out.note}</span>;
-  if (!out.behind) return <Tag tone={out.level ? 'sky' : 'emerald'}>{out.level ? 'level' : 'ahead'}</Tag>;
-  // No single card helps, but runner-runner still can: that is not dead.
-  const dry = out.clean.length === 0 && out.chop.length === 0;
-  const dead = dry && won === 0 && chopped === 0;
-  return (
-    <div>
-      <div className="text-[11px] text-slate-400">
-        <span className="tnum text-lg font-semibold text-white">{out.clean.length}</span> outs
-        {out.chop.length > 0 && (
-          <span className="text-slate-500">
-            {' '}
-            · <span className="tnum">{out.chop.length}</span> chop
-          </span>
-        )}
-      </div>
-      {out.clean.length > 0 && (
-        <div className="mt-1 flex flex-wrap gap-1">
-          {out.clean.map((c) => (
-            <CardFace key={c} card={c} size="xs" />
-          ))}
-        </div>
-      )}
-      {out.chop.length > 0 && (
-        <div className="mt-1">
-          <div className="text-[9px] uppercase tracking-wide text-slate-600">chop</div>
-          <div className="mt-0.5 flex flex-wrap gap-1 opacity-80">
-            {out.chop.map((c) => (
-              <CardFace key={c} card={c} size="xs" />
-            ))}
-          </div>
-        </div>
-      )}
-      {dead && <div className="text-[11px] text-rose-300/80">drawing dead to win</div>}
-      {dry && !dead && won === 0 && (
-        <div className="text-[11px] text-amber-300/80">only a chop is live</div>
-      )}
-      {dry && !dead && won > 0 && (
-        <div className="text-[11px] text-slate-500">needs runner-runner</div>
-      )}
     </div>
   );
 }

@@ -73,6 +73,21 @@ setLadder(true);
   ok(!h.behind && !v.behind, 'neither side of a chop is behind');
 }
 
+// --- a level seat still gets its winning outs ---------------------------
+{
+  // 6h 7c Js Qs, AsKs against AhKh: both play A K Q J 7, so the pot is split
+  // now. Nine spades make the hero a flush, and the 3s (suit wild) and 4s
+  // (bug) do the same thing, so fifteen cards take the pot outright.
+  const hero: [Card, Card] = [c(14, 3), c(13, 3)];
+  const villain: [Card, Card] = [c(14, 2), c(13, 2)];
+  const [h, v] = computeOuts([hero, villain], [c(12, 3), c(11, 3), c(7, 0), c(6, 2)], true);
+  ok(h.level && v.level, 'level: the two big-card hands share the pot on the turn');
+  ok(h.clean.length === 15, `level: fifteen cards win outright for the hero (${h.clean.length})`);
+  ok(h.clean.includes(c(3, 1)) && h.clean.includes(c(4, 2)), 'level: a wild 3 and a wild 4 are winning outs');
+  ok(v.clean.length === 0, 'level: the villain has no winning out');
+  ok(h.chop.length === 29 && v.chop.length === 29, 'level: the other twenty-nine cards chop');
+}
+
 // --- outs need a flop, and stop on the river -----------------------------
 {
   const hero: [Card, Card] = [c(14, 3), c(14, 2)];

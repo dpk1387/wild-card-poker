@@ -1,4 +1,4 @@
-import { RANGES, type Cell } from '../src/data/ranges';
+import { RANGES, type Cell, type Depth, type Seat } from '../src/data/ranges';
 
 let bad = 0;
 function check(ok: boolean, label: string) {
@@ -8,84 +8,99 @@ function check(ok: boolean, label: string) {
   } else console.log(`ok ${label}`);
 }
 
-const seats = ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'] as const;
+const seats: Seat[] = ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+const depths: Depth[] = [200, 100, 50, 25];
+/** Cell order, the order every chart prints. */
+const ACT = ['jam', 'raise', 'call', 'fold'] as const;
 const combosOf = (name: string) => (name.length === 2 ? 6 : name.endsWith('s') ? 4 : 12);
 const pct = (n: number) => `${((100 * n) / 1326).toFixed(1)}%`;
-const sum = (c: Cell) => c[0] + c[1] + c[2];
+const sum = (c: Cell) => c[0] + c[1] + c[2] + c[3];
 
-for (const eq of ['limp', 'raise'] as const) {
-  for (const seat of seats) {
-    const r = RANGES.equilibria[eq].seats[seat];
-    check(!!r, `${eq} ${seat} present`);
-    if (!r) continue;
-    check(Object.keys(r.cells).length === 169, `${eq} ${seat} has 169 classes`);
-    check([4, 6, 10].includes(r.size), `${eq} ${seat} size ${r.size} is solved`);
-    check(Object.keys(r.mix ?? {}).length === 169, `${eq} ${seat} has a mix for every class`);
+check(RANGES.depths.join(',') === depths.join(','), `four stack depths ${RANGES.depths.join('/')}`);
+check([4, 6, 10].includes(RANGES.size), `raise size ${RANGES.size} is solved`);
+
+for (const seat of seats) {
+  for (const d of depths) {
+    const s = RANGES.seats[seat]?.[String(d)];
+    check(!!s, `${seat} ${d} present`);
+    if (!s) continue;
+    check(Object.keys(s.pure).length === 169, `${seat} ${d} has 169 class EVs`);
+    check(Object.keys(s.mix).length === 169, `${seat} ${d} has 169 class frequencies`);
   }
 }
 
-// Every mixed row must be a probability triple.
+// Every cell is four actions, and every mixed row is a probability four-tuple.
 let worstSum = 0;
-for (const eq of ['limp', 'raise'] as const)
-  for (const seat of seats)
-    for (const c of Object.values(RANGES.equilibria[eq].seats[seat]!.mix!)) worstSum = Math.max(worstSum, Math.abs(sum(c) - 1));
+let width = true;
+for (const seat of seats)
+  for (const d of depths)
+    for (const c of Object.values(RANGES.seats[seat][String(d)].pure)) if (c.length !== 4) width = false;
+check(width, 'every EV cell holds jam, raise, call and fold');
+for (const seat of seats)
+  for (const d of depths)
+    for (const c of Object.values(RANGES.seats[seat][String(d)].mix)) worstSum = Math.max(worstSum, Math.abs(sum(c) - 1));
 check(worstSum < 0.002, `every mix sums to 1 (worst ${worstSum.toFixed(5)})`);
 
-// Combo-weighted share of the range that takes an action, in the mixed view.
-const share = (eq: 'limp' | 'raise', seat: (typeof seats)[number], a: 0 | 1 | 2) => {
+/** Combo-weighted combos of the range that take action `a`. */
+const share = (seat: Seat, d: Depth, a: 0 | 1 | 2 | 3) => {
   let n = 0;
-  for (const [name, m] of Object.entries(RANGES.equilibria[eq].seats[seat]!.mix!)) n += m[a] * combosOf(name);
+  for (const [name, m] of Object.entries(RANGES.seats[seat][String(d)].mix)) n += m[a] * combosOf(name);
   return n;
 };
-for (const eq of ['limp', 'raise'] as const) {
-  console.log(`${eq} mixed: ` + seats.map((s) => `${s} F${pct(share(eq, s, 0))} C${pct(share(eq, s, 1))} R${pct(share(eq, s, 2))}`).join('  '));
+
+for (const d of depths) {
+  console.log(
+    `${d} mixed: ` +
+      seats
+        .map((s) => `${s} ` + ACT.map((_, i) => `${ACT[i][0].toUpperCase()}${pct(share(s, d, i as 0))}`).join(' '))
+        .join('  '),
+  );
   for (const s of seats) {
-    const total = share(eq, s, 0) + share(eq, s, 1) + share(eq, s, 2);
-    check(Math.abs(total - 1326) < 3, `${eq} ${s} mixed shares add up to 1,326 combos (${total.toFixed(0)})`);
+    const total = ACT.reduce((acc, _, i) => acc + share(s, d, i as 0), 0);
+    check(Math.abs(total - 1326) < 4, `${d} ${s} mixed shares add up to 1,326 combos (${total.toFixed(0)})`);
   }
 }
 
-// No class may call when limping is banned.
-let callsInRaise = 0;
-for (const s of seats) for (const m of Object.values(RANGES.equilibria.raise.seats[s]!.mix!)) if (m[1] > 1e-6) callsInRaise++;
-check(callsInRaise === 0, `no calls anywhere in the raise-or-fold equilibrium (${callsInRaise})`);
-
-// Limping is the norm when it is allowed, and raising is a minority play.
-for (const s of seats) {
-  check(share('limp', s, 1) > 0.6 * 1326, `limp ${s} calls most of its range (${pct(share('limp', s, 1))})`);
-  check(share('limp', s, 2) < 0.35 * 1326, `limp ${s} raises a minority (${pct(share('limp', s, 2))})`);
+// An open shove is only offered at 50 and below.
+const jamShare = (seat: Seat, d: Depth) => share(seat, d, 0);
+for (const seat of seats) {
+  check(jamShare(seat, 200) < 1 && jamShare(seat, 100) < 1, `${seat}: no open jam at 200 or 100 deep`);
+  check(jamShare(seat, 50) > 0.2 * 1326, `${seat}: shoves at least a fifth at 50 deep (${pct(jamShare(seat, 50))})`);
+  check(jamShare(seat, 25) > jamShare(seat, 50), `${seat}: shoves more at 25 than at 50 deep`);
 }
 
-// The late seats are the tight ones: in the limped game the button and both blinds
-// open narrower than the cutoff, and with limping banned the two blinds are clearly
-// tighter than the field while the button is level with the cutoff.
-check(share('limp', 'CO', 2) > share('limp', 'BTN', 2), 'limp: CO opens wider than BTN');
-check(share('limp', 'CO', 2) > share('limp', 'BB', 2), 'limp: CO opens wider than BB');
-check(Math.abs(share('raise', 'CO', 2) - share('raise', 'BTN', 2)) < 100, 'raise: BTN is level with CO');
-check(share('raise', 'CO', 2) > share('raise', 'SB', 2) + 100, 'raise: CO opens well wider than SB');
-check(share('raise', 'CO', 2) > share('raise', 'BB', 2) + 100, 'raise: CO opens well wider than BB');
-
-// The two equilibria must not collapse into the same chart.
-check(share('raise', 'UTG', 2) > share('limp', 'UTG', 2) + 300, 'raise-or-fold raises far more than limp');
-check(RANGES.equilibria.raise.seats.UTG!.mix!.AA[2] > 0.5, 'AA raises in the raise-or-fold equilibrium');
-
-// Genuine mixing: some hands must split their frequency rather than lock to one action.
-for (const s of seats) {
-  let mixed = 0;
-  for (const m of Object.values(RANGES.equilibria.limp.seats[s]!.mix!)) if (Math.max(...m) < 0.9) mixed++;
-  check(mixed >= 5, `limp ${s} has genuinely mixed hands (${mixed})`);
+// Deep stacks play raise-or-fold; shallow stacks stop raising.
+for (const seat of seats) {
+  check(share(seat, 200, 1) > 0.2 * 1326, `${seat}: raises a real range at 200 deep (${pct(share(seat, 200, 1))})`);
+  check(share(seat, 25, 1) < share(seat, 100, 1), `${seat}: raises less at 25 than at 100 deep`);
+  check(share(seat, 200, 3) > 0.35 * 1326, `${seat}: still folds a lot at 200 deep (${pct(share(seat, 200, 3))})`);
 }
-// A pure chart is one action per hand; it must still agree with the mix's best action
-// on most of the range even though tied hands are free to swing.
-for (const s of seats) {
-  const r = RANGES.equilibria.raise.seats[s]!;
+
+// The button and the cutoff give up less of their range than UTG at every depth.
+for (const d of depths) {
+  check(share('BTN', d, 3) < share('UTG', d, 3), `${d}: BTN folds less than UTG`);
+  check(share('CO', d, 3) < share('BB', d, 3), `${d}: CO folds less than BB`);
+}
+
+// Genuine mixing, not a table of pure picks.
+let mixedHands = 0;
+for (const seat of seats)
+  for (const m of Object.values(RANGES.seats[seat]['100'].mix)) if (Math.max(...m) < 0.9) mixedHands++;
+check(mixedHands >= 20, `some hands genuinely mix at 100 deep (${mixedHands})`);
+
+// The pure view picks the highest-EV action, and the mix's best action agrees for
+// most of the range even though tied hands are free to swing.
+for (const d of depths) {
   let agree = 0;
-  for (const [name, c] of Object.entries(r.cells)) {
-    const evPick = c[2] > Math.max(c[0], c[1]) ? 2 : c[0] > c[1] ? 0 : 1;
-    const mixPick = r.mix![name].indexOf(Math.max(...r.mix![name]));
+  let seen = 0;
+  for (const [name, c] of Object.entries(RANGES.seats.BTN[String(d)].pure)) {
+    const mix = RANGES.seats.BTN[String(d)].mix[name];
+    const evPick = c.indexOf(Math.max(...c));
+    const mixPick = mix.indexOf(Math.max(...mix));
+    seen++;
     if (evPick === mixPick) agree++;
   }
-  check(agree > 100, `raise ${s} pure and mixed agree on most classes (${agree})`);
+  check(agree > 100, `${d} BTN pure and mixed agree on most classes (${agree}/${seen})`);
 }
 
 console.log(bad === 0 ? 'chart checks passed' : `${bad} chart checks FAILED`);
