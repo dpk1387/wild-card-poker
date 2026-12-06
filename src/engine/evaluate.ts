@@ -15,8 +15,8 @@ import { Card, makeCard, rankOf, suitOf } from './cards';
 import { GameRules } from './rules';
 
 /** The two evaluator switches; everything else about the game is fixed. */
-type WildRules = Pick<GameRules, 'twoAsAce' | 'fourAsAce'>;
-const NO_RULES: WildRules = { twoAsAce: false, fourAsAce: false };
+type WildRules = Pick<GameRules, 'two' | 'three' | 'four' | 'five'>;
+const NO_RULES: WildRules = { two: 'king', three: 'wild', four: 'four', five: 'wild' };
 
 export const HIGH = 0;
 export const PAIR = 1;
@@ -191,6 +191,15 @@ export interface Option {
   bug: number;
 }
 
+/** True when this rank has been switched off as a wild card. */
+function natural(rank: number, rules: WildRules): boolean {
+  if (rank === 2) return rules.two === 'natural';
+  if (rank === 3) return rules.three === 'natural';
+  if (rank === 4) return rules.four === 'natural';
+  if (rank === 5) return rules.five === 'natural';
+  return false;
+}
+
 export function buildOpts(h: Card[], n: number, noWild: boolean, rules: WildRules = NO_RULES): Option[][] {
   const pr = new Int32Array(n);
   const suitCnt = new Int32Array(4);
@@ -204,13 +213,15 @@ export function buildOpts(h: Card[], n: number, noWild: boolean, rules: WildRule
     const r = rankOf(c);
     const s = suitOf(c);
     const list: Option[] = [];
-    if (noWild || r > 5 || r < 2) {
+    if (noWild || r > 5 || r < 2 || natural(r, rules)) {
       list.push({ idx: c, wild: 0, bug: 0 });
     } else if (r === 2) {
-      const hi = rules.twoAsAce ? 14 : 13;
+      const hi = rules.two === 'ace' ? 14 : 13;
       for (let rr = 2; rr <= hi; rr++) list.push({ idx: makeCard(rr, s), wild: rr !== 2 ? 1 : 0, bug: 0 });
     } else if (r === 3) {
-      for (let ss = 0; ss < 4; ss++) list.push({ idx: makeCard(3, ss), wild: ss !== s ? 1 : 0, bug: 0 });
+      // A 3 only changes suit; "uncounted" keeps that wild out of the wild limit.
+      const w = rules.three === 'uncounted' ? 0 : 1;
+      for (let ss = 0; ss < 4; ss++) list.push({ idx: makeCard(3, ss), wild: ss !== s ? w : 0, bug: 0 });
     } else if (r === 4) {
       list.push({ idx: c, wild: 0, bug: 0 });
       for (let rr = 2; rr <= 14; rr++) if (rr !== 4) list.push({ idx: makeCard(rr, s), wild: 1, bug: 1 });
@@ -479,8 +490,8 @@ export function bestHand(
   ev.opts = opts;
   ev.wildCap = wildCap;
   ev.bugCap = bugCap;
-  ev.twoAsAce = rules.twoAsAce;
-  ev.fourAsAce = rules.fourAsAce;
+  ev.twoAsAce = rules.two === 'ace';
+  ev.fourAsAce = rules.four === 'ace';
   const sub = new Int32Array(5);
   const idx = new Int32Array(5);
   const zeroWf = new Uint8Array(5);

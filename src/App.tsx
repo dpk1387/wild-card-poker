@@ -9,6 +9,8 @@ import { CardFace } from './components/CardView';
 import { makeCard } from './engine/cards';
 import { Segmented, cx } from './components/ui';
 import { useSettings } from './settings';
+import type { GameRules } from './engine/rules';
+import type { FiveMode, FourMode, ThreeMode, TwoMode } from './engine/rules';
 
 const TABS = [
   { id: 'table', label: 'Table', el: <TableScreen /> },
@@ -19,23 +21,33 @@ const TABS = [
   { id: 'rules', label: 'Rules', el: <RulesScreen /> },
 ] as const;
 
-/** The wild key follows the house rules: the 2 and 4 lines depend on them. */
-function wildHelp(rules: { twoAsAce: boolean; fourAsAce: boolean }) {
+const TWO_TEXT: Record<TwoMode, string> = {
+  ace: 'Changes rank only. A wild 2 may stand for the ace while the setting is on.',
+  king: 'Changes rank only. Never an ace.',
+  natural: 'Not wild: a 2 is only ever a 2.',
+};
+const THREE_TEXT: Record<ThreeMode, string> = {
+  wild: 'Changes suit only. Three of them make a flush.',
+  uncounted: 'Changes suit only, and the change does not count towards the three-wild limit.',
+  natural: 'Not wild: a 3 is only ever a 3.',
+};
+const FOUR_TEXT: Record<FourMode, string> = {
+  ace: 'A bug: rank or suit, and it may become the ace at any time while the setting is on.',
+  four: 'A bug: a 4 unless it completes a straight, flush or straight flush.',
+  natural: 'Not wild: a 4 is only ever a 4.',
+};
+const FIVE_TEXT: Record<FiveMode, string> = {
+  wild: 'Copies the rank of any card in the hand or on the board.',
+  natural: 'Not wild: a 5 is only ever a 5.',
+};
+
+/** The wild key follows the house rules: every rank line depends on them. */
+function wildHelp(rules: GameRules) {
   return [
-    {
-      rank: 2,
-      text: rules.twoAsAce
-        ? 'Changes rank only. A wild 2 may stand for the ace while the setting is on.'
-        : 'Changes rank only. Never an ace.',
-    },
-    { rank: 3, text: 'Changes suit only. Three of them make a flush.' },
-    {
-      rank: 4,
-      text: rules.fourAsAce
-        ? 'A bug: rank or suit, and it may become the ace at any time while the setting is on.'
-        : 'A bug: a 4 unless it completes a straight, flush or straight flush.',
-    },
-    { rank: 5, text: 'Copies the rank of any card in the hand or on the board.' },
+    { rank: 2, text: TWO_TEXT[rules.two], off: rules.two === 'natural' },
+    { rank: 3, text: THREE_TEXT[rules.three], off: rules.three === 'natural' },
+    { rank: 4, text: FOUR_TEXT[rules.four], off: rules.four === 'natural' },
+    { rank: 5, text: FIVE_TEXT[rules.five], off: rules.five === 'natural' },
   ];
 }
 
@@ -151,43 +163,77 @@ export default function App() {
 
             <div className="h-px bg-[#2a2f37]" />
 
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="w-56">
-                <div className="text-xs font-semibold text-slate-200">Wild 2s</div>
-                <div className="text-[11px] leading-snug text-slate-500">
-                  {settings.rules.twoAsAce
-                    ? 'A wild 2 may stand for an ace, so four or five aces become possible.'
-                    : 'A wild 2 stops at a king and may never be an ace.'}
+            {(
+              [
+                {
+                  key: 'two' as const,
+                  title: 'Wild 2s',
+                  options: [
+                    { value: 'king', label: '2s not aces', title: 'A wild 2 represents 3 through king' },
+                    { value: 'ace', label: '2s can be aces', title: 'A wild 2 may represent the ace' },
+                    { value: 'natural', label: '2s natural', title: 'A 2 is never wild; it is only a 2' },
+                  ],
+                },
+                {
+                  key: 'three' as const,
+                  title: 'Wild 3s',
+                  options: [
+                    { value: 'wild', label: '3s wild', title: 'A suit change counts as a wild card' },
+                    { value: 'uncounted', label: 'Wild 3s not wild', title: 'A 3 may change suit, but the change does not count towards the three-wild limit' },
+                    { value: 'natural', label: '3s natural', title: 'A 3 is never wild and never changes suit' },
+                  ],
+                },
+                {
+                  key: 'four' as const,
+                  title: 'Wild 4s',
+                  options: [
+                    { value: 'four', label: '4 stays a 4', title: 'The bug rule: rank or suit, not both, and only to complete' },
+                    { value: 'ace', label: '4s can be aces', title: 'A 4 may become an ace at any time, like the pai gow bug' },
+                    { value: 'natural', label: '4s natural', title: 'A 4 is never a bug; it is only a 4' },
+                  ],
+                },
+                {
+                  key: 'five' as const,
+                  title: 'Wild 5s',
+                  options: [
+                    { value: 'wild', label: '5s wild', title: 'A 5 copies the rank of a card in the hand or on the board' },
+                    { value: 'natural', label: '5s natural', title: 'A 5 is never wild; it is only a 5' },
+                  ],
+                },
+              ] as const
+            ).map((row) => {
+              const cur = settings.rules[row.key] as string;
+              const option = row.options.find((o) => o.value === cur)!;
+              return (
+                <div key={row.key} className="flex flex-wrap items-center gap-4">
+                  <div className="w-56">
+                    <div className="text-xs font-semibold text-slate-200">{row.title}</div>
+                    <div className="text-[11px] leading-snug text-slate-500">
+                      {settings.rules[row.key] === 'natural'
+                        ? 'Off: this rank is played exactly as printed.'
+                        : row.key === 'two'
+                          ? settings.rules.two === 'ace'
+                            ? 'A wild 2 may stand for an ace, so four or five aces become possible.'
+                            : 'A wild 2 stops at a king and may never be an ace.'
+                          : row.key === 'three'
+                            ? settings.rules.three === 'uncounted'
+                              ? 'A 3 may change suit, but the change is not counted as a wild card.'
+                              : 'A suit change is what makes a 3 wild.'
+                            : row.key === 'four'
+                              ? settings.rules.four === 'ace'
+                                ? 'A 4 may become an ace even when it completes no straight or flush.'
+                                : 'A 4 changes rank only to complete a straight, flush or straight flush.'
+                              : 'A 5 copies a rank from the hand or the board.'}
+                    </div>
+                  </div>
+                  <Segmented
+                    value={option.value}
+                    onChange={(v) => settings.setRules({ ...settings.rules, [row.key]: v })}
+                    options={row.options.map((o) => ({ value: o.value, label: o.label, title: o.title }))}
+                  />
                 </div>
-              </div>
-              <Segmented
-                value={settings.rules.twoAsAce ? 'aces' : 'king'}
-                onChange={(v) => settings.setRules({ ...settings.rules, twoAsAce: v === 'aces' })}
-                options={[
-                  { value: 'king', label: '2s not aces', title: 'The default: a wild 2 represents 3 through king' },
-                  { value: 'aces', label: '2s can be aces', title: 'A wild 2 may represent the ace' },
-                ]}
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="w-56">
-                <div className="text-xs font-semibold text-slate-200">Wild 4s</div>
-                <div className="text-[11px] leading-snug text-slate-500">
-                  {settings.rules.fourAsAce
-                    ? 'A 4 may become an ace even when it completes no straight or flush.'
-                    : 'A 4 changes rank only to complete a straight, flush or straight flush.'}
-                </div>
-              </div>
-              <Segmented
-                value={settings.rules.fourAsAce ? 'aces' : 'four'}
-                onChange={(v) => settings.setRules({ ...settings.rules, fourAsAce: v === 'aces' })}
-                options={[
-                  { value: 'four', label: '4 stays a 4', title: 'The bug rule: rank or suit, not both, and only to complete' },
-                  { value: 'aces', label: '4s can be aces', title: 'A 4 may become an ace at any time, like the pai gow bug' },
-                ]}
-              />
-            </div>
+              );
+            })}
 
             <div className="flex flex-wrap items-center gap-4">
               <div className="w-56">
@@ -205,7 +251,7 @@ export default function App() {
             </div>
 
             <div className="text-[11px] leading-snug text-slate-600">
-              The 2 and 4 choices apply wherever a hand is ranked. The deal-frequency tables on the Odds tab are
+              The four rank choices apply wherever a hand is ranked. The deal-frequency tables on the Odds tab are
               fixed counts and always describe the default rules.
             </div>
           </div>

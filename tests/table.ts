@@ -196,7 +196,7 @@ setLadder(true);
 
 // --- house-rule switches ----------------------------------------------
 {
-  const ACE = { ...DEFAULT_RULES, twoAsAce: true };
+  const ACE = { ...DEFAULT_RULES, two: 'ace' as const };
   const quads = parseCards('As Ah Ad Ac 2s')!;
   ok(bestHand(quads, 5, 0, false)!.cat === QUADS, 'default: A A A A + wild 2 is four of a kind');
   ok(bestHand(quads, 5, 0, false, 3, 2, ACE)!.cat === FIVE_KIND, '2s as aces: A A A A + wild 2 is five aces');
@@ -207,9 +207,24 @@ setLadder(true);
   ok(mixed.cat === 2, `2s as aces: a 2 and a 5 still may not both be aces (cat ${mixed.cat})`);
 
   const bug = parseCards('As Ah Ad 4c 9s')!;
-  const BUG = { ...DEFAULT_RULES, fourAsAce: true };
+  const BUG = { ...DEFAULT_RULES, four: 'ace' as const };
   ok(bestHand(bug, 5, 0, false)!.cat === TRIPS, 'default: A A A + 4 stays trip aces');
   ok(bestHand(bug, 5, 0, false, 3, 2, BUG)!.cat === QUADS, '4s as aces: A A A + 4 makes quad aces');
+  // Per-rank wild settings: each one can be switched off or made uncounted.
+  // Only two 3s can help here, and under the cap of one they cannot both play.
+  const two3 = parseCards('As Ks Qs 3d 3h')!;
+  ok(bestHand(two3, 5, 0, false, 1)!.cat !== FLUSH, 'two wild 3s over the cap: no flush at cap 1');
+  const FREE3 = { ...DEFAULT_RULES, three: 'uncounted' as const };
+  ok(bestHand(two3, 5, 0, false, 1, 2, FREE3)!.cat === FLUSH, 'uncounted 3s: two suit changes are free of the wild cap');
+  const NAT3 = { ...DEFAULT_RULES, three: 'natural' as const };
+  ok(bestHand(parseCards('7s 7h 7d 3c 3s')!, 5, 0, false, 3, 2, NAT3)!.cat === FULL_HOUSE, '3s natural: 7s full of 3s, never five 7s');
+  const NAT5 = { ...DEFAULT_RULES, five: 'natural' as const };
+  ok(bestHand(parseCards('Qs Qh Qd Qc 5s')!, 5, 0, false, 3, 2, NAT5)!.cat === QUADS, '5s natural: quads, never five queens');
+  const NAT4 = { ...DEFAULT_RULES, four: 'natural' as const };
+  ok(bestHand(parseCards('As Ah Ad Ac 4s')!, 5, 0, false, 3, 2, NAT4)!.cat === QUADS, '4s natural: four aces, no five of a kind');
+  const NAT2 = { ...DEFAULT_RULES, two: 'natural' as const };
+  ok(bestHand(parseCards('As Ah Ad Ac 2s')!, 5, 0, false, 3, 2, NAT2)!.cat === QUADS, '2s natural: four aces, no five of a kind');
+
   const offRank = parseCards('4c Ks Kh 9d 7c')!;
   ok(bestHand(offRank, 5, 0, false, 3, 2, BUG)!.cat === 1, '4s as aces still cannot become a king');
 

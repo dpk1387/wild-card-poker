@@ -186,11 +186,15 @@ export default function TableScreen() {
     return deck.slice(0, count);
   };
 
-  const dealRandom = () => {
-    const cards = draw(holeN + 3, used);
+  /** Deal every seat a hand and leave the board empty. */
+  const dealAll = () => {
+    const cards = draw(holeN * players, new Set<number>());
     setHero(orderHole(cards.slice(0, holeN)));
-    setBoard([cards[holeN], cards[holeN + 1], cards[holeN + 2], null, null]);
-    setKnown(emptyHoles(holeN));
+    setKnown(
+      Array.from({ length: players - 1 }, (_, i) => orderHole(cards.slice((i + 1) * holeN, (i + 2) * holeN))),
+    );
+    setBoard([null, null, null, null, null]);
+    setAgg(null);
   };
 
   /** Deal the rest of the flop, else the turn, else the river. */
@@ -299,7 +303,13 @@ export default function TableScreen() {
               const stats: SeatStats | undefined = seats[i];
               const eq = seatEquity(stats);
               const t = stats ? stats.win + stats.tie + stats.lose : 0;
-              const hist = stats && t > 0 ? stats.hist.map((n, c) => ({ c, share: n / t })).sort((a, b) => b.share - a.share) : [];
+              const hist =
+                stats && t > 0
+                  ? stats.hist
+                      .map((n, c) => ({ c, share: n / t }))
+                      .filter((h) => h.share > 0)
+                      .sort((a, b) => b.share - a.share)
+                  : [];
               const view = seatViews[i];
               const out = outs?.[i];
               const pinnedHere = isHero || (i - 1 < pinned.length);
@@ -477,8 +487,8 @@ export default function TableScreen() {
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-[#2a2f37] pt-3">
-          <Btn size="sm" onClick={dealRandom}>
-            Deal random
+          <Btn size="sm" onClick={dealAll} title="Deal a hand to every seat and leave the board empty">
+            Deal all
           </Btn>
           <Btn
             size="sm"

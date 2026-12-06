@@ -1,25 +1,56 @@
 // House-rule switches. Each one changes how the evaluator reads wild cards,
 // so every screen that ranks a hand has to be handed the current set.
+//
+// One setting per wild rank. "natural" turns that rank's wildness off, so the
+// card is only ever played as printed.
+
+/** 2s: can stand for the ace, stops at the king, or is not wild at all. */
+export type TwoMode = 'ace' | 'king' | 'natural';
+/**
+ * 3s: wild (a suit change counts as a wild), uncounted (a 3 may still change
+ * suit but the change does not count towards the three-wild limit), natural.
+ */
+export type ThreeMode = 'wild' | 'uncounted' | 'natural';
+/** 4s: may become an ace at any time, stays a bug that only completes, or natural. */
+export type FourMode = 'ace' | 'four' | 'natural';
+/** 5s: wild, or not wild at all. */
+export type FiveMode = 'wild' | 'natural';
 
 export interface GameRules {
-  /** A wild 2 may stand for an ace (and so make four or five aces). */
-  twoAsAce: boolean;
-  /** A 4 may stand for an ace even when it completes no straight or flush. */
-  fourAsAce: boolean;
+  two: TwoMode;
+  three: ThreeMode;
+  four: FourMode;
+  five: FiveMode;
   /** Super Hold'em wild cap: one wild, or two wilds of which one may be a bug. */
   superWilds: 1 | 2;
 }
 
-export const DEFAULT_RULES: GameRules = { twoAsAce: false, fourAsAce: false, superWilds: 1 };
+export const DEFAULT_RULES: GameRules = {
+  two: 'king',
+  three: 'wild',
+  four: 'four',
+  five: 'wild',
+  superWilds: 1,
+};
+
+const TWO: TwoMode[] = ['ace', 'king', 'natural'];
+const THREE: ThreeMode[] = ['wild', 'uncounted', 'natural'];
+const FOUR: FourMode[] = ['ace', 'four', 'natural'];
+const FIVE: FiveMode[] = ['wild', 'natural'];
 
 /** Parse a stored value, falling back to the defaults on anything unexpected. */
 export function readRules(raw: string | null): GameRules {
   if (!raw) return { ...DEFAULT_RULES };
   try {
-    const o = JSON.parse(raw) as Partial<GameRules>;
+    const o = JSON.parse(raw) as Partial<GameRules> & { twoAsAce?: boolean; fourAsAce?: boolean };
+    // Older saves stored only the two ace switches.
+    const two = TWO.includes(o.two as TwoMode) ? (o.two as TwoMode) : o.twoAsAce === true ? 'ace' : 'king';
+    const four = FOUR.includes(o.four as FourMode) ? (o.four as FourMode) : o.fourAsAce === true ? 'ace' : 'four';
     return {
-      twoAsAce: o.twoAsAce === true,
-      fourAsAce: o.fourAsAce === true,
+      two,
+      three: THREE.includes(o.three as ThreeMode) ? (o.three as ThreeMode) : 'wild',
+      four,
+      five: FIVE.includes(o.five as FiveMode) ? (o.five as FiveMode) : 'wild',
       superWilds: o.superWilds === 2 ? 2 : 1,
     };
   } catch {
@@ -28,4 +59,4 @@ export function readRules(raw: string | null): GameRules {
 }
 
 /** Short identity for a rule set, for cache keys and effect dependencies. */
-export const ruleKey = (r: GameRules): string => `${r.twoAsAce ? 2 : 0}${r.fourAsAce ? 4 : 0}-${r.superWilds}`;
+export const ruleKey = (r: GameRules): string => `${r.two}-${r.three}-${r.four}-${r.five}-${r.superWilds}`;
