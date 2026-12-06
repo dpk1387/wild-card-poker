@@ -22,10 +22,10 @@ rules can be loaded, ranked, compared and simulated in the browser.
   fewest wilds, then card strength, then kickers (never wild).
 - **Odds** — exhaustive deal frequencies for five- and seven-card hands, split natural vs
   wild-assisted, at the three-wild cap, plus the sampled Super Hold'em frequencies from 10.2.
-- **Rules** — the delivered rulebooks, unedited, with a section finder. On load the tab
-  fetches `src/data/rules/*.txt` from GitHub, so an edit made in the GitHub web editor
-  appears on the next page load with no pull, rebuild or deploy; when the fetch fails it
-  uses the copy bundled in `src/data/rules` and says so.
+- **Rules** — the official rulebook with a section finder, and the Hold'em, 10.1 and
+  10.2-10.4 documents cut from it at read time. On load the tab fetches `Game Rules.md`
+  from GitHub, so an edit made in the GitHub web editor appears on the next page load with
+  no pull, rebuild or deploy; when the fetch fails it uses the bundled copy and says so.
 
 Super Hold'em (rulebook 10.2) is a three-hole-card variant: one, two or all three hole cards
 play, with at most one wild and one bug. It is a mode on Table, Hand lab, Showdown and Odds.
@@ -38,35 +38,25 @@ The header also has a Settings button: the deck can be drawn in two colours or i
 (diamonds blue, clubs green). That choice is the only thing the app stores, in
 `localStorage`.
 
-## Adding the official rules document
+## The rules documents
 
-The Rules tab reads plain text, so the Word/Google doc stays the master copy and the `.txt`
-files here are what the app shows.
+`Game Rules.md` in the repository root is the one master copy: markdown, tables and all.
+The Rules tab fetches it from GitHub on every page load and renders it, and the three
+smaller documents in the tab (Hold'em, Section 10.1, Sections 10.2-10.4) are cut straight
+out of that same text at read time — same words, same tables, same formatting, no second
+copy to keep in sync.
 
-1. Save the doc as plain text (Google Docs: File → Download → Plain text; Word: Save As →
-   Plain Text) and split it into the same four files the app already loads:
-   `wild_poker_rules.txt`, `wild_plo_rules.txt`, `wild_rules_section10.txt`,
-   `wild_rules_section10_2_3.txt`, all in `src/data/rules/`.
-2. Keep the numbering: the Rules tab starts a new section on any line that begins with
-   `10.1.2 Title` style numbering, so section headings must keep their numbers.
-3. Commit the `.txt` files (and, if you want the original in the repository too, the `.docx`
-   under `docs/` — GitHub stores it and offers a download, but it cannot preview it).
-4. The same edit works straight on github.com: open the `.txt` file, press the pencil, paste
-   the new text, commit to `main`. Nothing needs rebuilding when the fetch is live (see below).
+So the only rule edit is to `Game Rules.md`, either in the GitHub web editor (press the
+pencil, change the text, commit to `main`) or locally. Nothing needs rebuilding while the
+fetch is live; the Reload button re-fetches on demand. `raw.githubusercontent.com` caches
+for about five minutes.
 
-## Keeping the rules tab current
-
-Edit the `.txt` files in `src/data/rules/` on github.com and the Rules tab picks the change up
-on the next page load — no pull, commit or deploy needed. The fetch needs the files to be
-readable without a login, so either make this repository public, or keep it private and put
-the four `.txt` files in a public repository or gist of their own, then build with:
+The fetch needs the file to be readable without a login, so either make this repository
+public, or keep it private and point the build at another public copy:
 
 ```bash
 VITE_RULES_BASE=https://raw.githubusercontent.com/<user>/<rules-repo>/main npm run build
 ```
-
-`raw.githubusercontent.com` caches for about five minutes, so an edit can take that long to
-show; the Reload button in the Rules tab re-fetches on demand.
 
 ## Run it
 

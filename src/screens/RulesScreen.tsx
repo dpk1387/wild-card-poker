@@ -1,19 +1,16 @@
 import { useMemo, useRef, useState, type ReactElement } from 'react';
-import core from '../data/rules/wild_poker_rules.txt?raw';
-import plo from '../data/rules/wild_plo_rules.txt?raw';
-import section10 from '../data/rules/wild_rules_section10.txt?raw';
-import section10b from '../data/rules/wild_rules_section10_2_3.txt?raw';
 import master from '../../Game Rules.md?raw';
 import { Panel, Btn, cx } from '../components/ui';
 import { useLiveRules, type RuleDocId } from '../data/rulesLive';
+import { SLICES, sliceDoc } from '../data/rulesDocs';
 
 interface Doc {
   id: RuleDocId;
   name: string;
   blurb: string;
-  text: string;
-  /** The master rulebook is markdown; the delivered documents are plain text. */
-  md?: boolean;
+  /** Cut this document out of the master rulebook, so it is the same text. */
+  from?: RegExp;
+  to?: RegExp;
 }
 
 const DOCS: Doc[] = [
@@ -21,13 +18,26 @@ const DOCS: Doc[] = [
     id: 'full',
     name: 'Official rulebook',
     blurb: 'The master document. Edit Game Rules.md in the repository and this tab follows.',
-    text: master,
-    md: true,
   },
-  { id: 'core', name: "Hold'em", blurb: 'Sections 1 to 9: the whole game, showdown order and edge cases.', text: core },
-  { id: 's10', name: 'Section 10.1', blurb: 'Omaha, 2 + 3 from nine cards, plus five- and six-card Omaha.', text: section10 },
-  { id: 's10b', name: 'Sections 10.2-10.4', blurb: 'Super Hold\u2019em, seven-card stud, and what a variant has to keep.', text: section10b },
-  { id: 'plo', name: 'PLO standalone', blurb: 'The original nine-section PLO rulebook, before it was folded into 10.1.', text: plo },
+  {
+    id: 'core',
+    name: "Hold'em",
+    blurb: 'Sections 1 to 9, cut from the rulebook: the whole game, showdown order and edge cases.',
+    to: SLICES.core.to,
+  },
+  {
+    id: 's10',
+    name: 'Section 10.1',
+    blurb: 'Omaha, 2 + 3 from nine cards, cut from the rulebook.',
+    from: SLICES.s10.from,
+    to: SLICES.s10.to,
+  },
+  {
+    id: 's10b',
+    name: 'Sections 10.2-10.4',
+    blurb: 'Super Hold\u2019em, PLO5/6/8 and seven-card stud, cut from the rulebook.',
+    from: SLICES.s10b.from,
+  },
 ];
 
 interface Block {
@@ -37,25 +47,6 @@ interface Block {
   body: string[];
 }
 
-const HEAD = /^\s*(\d+(?:\.\d+)+)\s+(\S.*)$/;
-
-function split(text: string): Block[] {
-  const blocks: Block[] = [];
-  let cur: Block = { key: 'pre', head: null, number: null, body: [] };
-  for (const line of text.split('\n')) {
-    const m = HEAD.exec(line);
-    if (m && m[2] === m[2].toUpperCase()) {
-      if (cur.body.some((l) => l.trim()) || cur.head) blocks.push(cur);
-      cur = { key: `h${m[1]}`, head: m[2].trim(), number: m[1], body: [] };
-    } else {
-      cur.body.push(line);
-    }
-  }
-  blocks.push(cur);
-  return blocks;
-}
-
-/** Undo the backslash escapes a document export leaves behind. */
 const unescape = (s: string) => s.replace(/\\([\\`*_{}[\]()#+\-.!>|=~<>])/g, '$1');
 
 const MD_HEAD = /^\*\*(\d+(?:\.\d+)*)\*\*\s*(.*)$/;
@@ -74,12 +65,15 @@ function splitMd(text: string): Block[] {
       cur.body.push(line);
       continue;
     }
-    const h = /^##\s+(.*)$/.exec(line);
+    const h = /^#{2,3}\s+(.*)$/.exec(line);
     const n = MD_HEAD.exec(line);
     if (h) {
       push();
-      const t = unescape(h[1]).replace(/^\d+\.\s*/, '').trim();
-      cur = { key: `h${blocks.length}`, head: t, number: null, body: [] };
+      const t = unescape(h[1]);
+      const num = /^(\d+(?:\.\d+)+)\s+(.*)$/.exec(t) ?? /^(\d+)\.\s+(.*)$/.exec(t);
+      cur = num
+        ? { key: `h${blocks.length}`, head: num[2].trim(), number: num[1], body: [] }
+        : { key: `h${blocks.length}`, head: t.trim(), number: null, body: [] };
     } else if (n && unescape(n[2]).length > 0) {
       push();
       cur = { key: `c${n[1]}`, head: unescape(n[2]).replace(/^\s*[-–]\s*/, ''), number: n[1], body: [] };
@@ -238,9 +232,15 @@ export default function RulesScreen() {
   const [q, setQ] = useState('');
   const scroller = useRef<HTMLDivElement>(null);
   const live = useLiveRules();
-  const docs = DOCS.map((d) => (live.text[d.id] ? { ...d, text: live.text[d.id]! } : d));
+  // Every document but the master is cut out of it, so what a reader sees here
+  // is the rulebook's own text and markdown, never a second hand-kept copy.
+  const source = live.text.full ?? master;
+  const docs = useMemo(
+    () => DOCS.map((d) => ({ ...d, text: d.id === 'full' ? source : sliceDoc(source, d.from, d.to) })),
+    [source],
+  );
   const doc = docs.find((d) => d.id === docId)!;
-  const blocks = useMemo(() => (doc.md ? splitMd(doc.text) : split(doc.text)), [doc.text, doc.md]);
+  const blocks = useMemo(() => splitMd(doc.text), [doc.text]);
   const toc = blocks.filter((b) => b.head);
 
   const filtered = q.trim()
@@ -324,10 +324,6 @@ export default function RulesScreen() {
             Reload from GitHub
           </Btn>
         </div>
-        <div className="rounded-lg border border-amber-900/40 bg-amber-500/5 px-3 py-2 text-[11px] leading-relaxed text-amber-200/80">
-          The official rulebook prints flush above full house; your own copy flips that, and the calculators here default to
-          <span className="font-semibold text-amber-100"> full house above flush</span>. Switch to the printed order with the toggle on the other tabs.
-        </div>
         <div className="rounded-xl border border-[#2a2f37] bg-[#1a1e24]">
           <div ref={scroller} className="scroll-thin relative max-h-[calc(100vh-15rem)] overflow-y-auto p-5">
             <div className="mb-4">
@@ -347,13 +343,7 @@ export default function RulesScreen() {
                     {b.head}
                   </h3>
                 )}
-                {doc.md ? (
-                  <MdBody lines={b.body} />
-                ) : (
-                  <pre className="whitespace-pre-wrap break-words font-sans text-[12px] leading-[1.65] text-slate-300">
-                    {b.body.join('\n').replace(/^\n+|\n+$/g, '')}
-                  </pre>
-                )}
+                <MdBody lines={b.body} />
               </section>
             ))}
           </div>

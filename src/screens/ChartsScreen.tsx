@@ -70,6 +70,7 @@ export default function ChartsScreen() {
   }, [range]);
 
   const pct = (n: number) => ((100 * n) / 1326).toFixed(1);
+  const combos = (n: number) => n.toLocaleString('en-US');
   const hovered = hover && range ? range.cells[hover] : undefined;
   const actionWord = (a: Action) => (a === 'raise' ? raiseLabel : a === 'fold' ? 'Fold' : 'Call');
 
@@ -80,7 +81,8 @@ export default function ChartsScreen() {
         <p className="mb-3 text-xs leading-relaxed text-slate-400">
           Solved for a {RANGES.pot}-unit starting pot (one ante each plus a button ante), 100 units deep, with
           unmixed (pure) strategies. Raise sizes are in antes: <span className="text-slate-300">Raise {size}</span>{' '}
-          is {(size / RANGES.pot).toFixed(1)}× the starting pot.
+          is {(size / RANGES.pot).toFixed(1)}× the starting pot. Every share counts real combos, not one vote per
+          one of the 169 classes: a pair is 6 of the 1,326 combos, a suited hand 4, an offsuit hand 12.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Segmented<EqKey>
@@ -155,17 +157,23 @@ export default function ChartsScreen() {
               <li className="flex items-center gap-2">
                 <span className="h-3 w-3 shrink-0 rounded-[2px]" style={{ background: SWATCH.fold }} />
                 <span className="flex-1 whitespace-nowrap text-slate-300">Fold</span>
-                <span className="whitespace-nowrap tabular-nums text-slate-500">{pct(summary.fold)}%</span>
+                <span className="whitespace-nowrap tabular-nums text-slate-500">
+                  {pct(summary.fold)}% <span className="text-slate-600">· {combos(summary.fold)}</span>
+                </span>
               </li>
               <li className="flex items-center gap-2">
                 <span className="h-3 w-3 shrink-0 rounded-[2px]" style={{ background: SWATCH.call }} />
                 <span className="flex-1 whitespace-nowrap text-slate-300">Call / Check</span>
-                <span className="whitespace-nowrap tabular-nums text-slate-500">{pct(summary.call)}%</span>
+                <span className="whitespace-nowrap tabular-nums text-slate-500">
+                  {pct(summary.call)}% <span className="text-slate-600">· {combos(summary.call)}</span>
+                </span>
               </li>
               <li className="flex items-center gap-2">
                 <span className="h-3 w-3 shrink-0 rounded-[2px]" style={{ background: raiseColour }} />
                 <span className="flex-1 whitespace-nowrap text-slate-300">{raiseLabel}</span>
-                <span className="whitespace-nowrap tabular-nums text-slate-500">{pct(summary.raise)}%</span>
+                <span className="whitespace-nowrap tabular-nums text-slate-500">
+                  {pct(summary.raise)}% <span className="text-slate-600">· {combos(summary.raise)}</span>
+                </span>
               </li>
               <li className="flex items-center gap-2 opacity-70">
                 <span className="h-3 w-3 shrink-0 rounded-[2px]" style={{ background: SWATCH.jam }} />
@@ -181,7 +189,10 @@ export default function ChartsScreen() {
             <div className="mt-2 border-t border-[#242a31] pt-2 text-[10px] leading-relaxed text-slate-500">
               Raising past 1× pot and jamming are never the best size here: 100 units deep they need almost the
               whole field to fold, and it does not. Every seat is solved at the same fixed size, so the seats
-              can be compared directly: each one opens at least as wide as the seat in front of it.
+              compare directly. The late seats open narrower because a raise earns little where the ante pot
+              already pays: the button and the blinds are last to act preflop, so a raise from them mostly
+              grows a pot they were getting a full share of for one ante, and their fold equity is close to
+              nothing with the blinds closing so cheaply.
             </div>
           </div>
 

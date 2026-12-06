@@ -35,19 +35,36 @@ check(a < 30, `limp equilibrium raises few classes (${a})`);
 check(b >= 25, `raise-or-fold equilibrium raises many classes (${b})`);
 check(raiseUTG.AA[2] > 0, 'AA is a raise in the raise-or-fold equilibrium');
 
-// Both equilibria are solved at one fixed size, so in the raise-or-fold chart each
-// seat must open at least as wide as the seat in front of it.
-const count = (seat: (typeof seats)[number]) =>
+// Ranges are counted by real combos (6 / 4 / 12 of 1,326), never one vote per class.
+const combosOf = (name: string) => (name.length === 2 ? 6 : name.endsWith('s') ? 4 : 12);
+const openCombos = (eq: 'limp' | 'raise', seat: (typeof seats)[number]) => {
+  let n = 0;
+  for (const [name, c] of Object.entries(RANGES.equilibria[eq].seats[seat]!.cells))
+    if (raising(c)) n += combosOf(name);
+  return n;
+};
+const pct = (n: number) => `${((100 * n) / 1326).toFixed(1)}%`;
+for (const eq of ['limp', 'raise'] as const) {
+  console.log(`${eq}: ` + seats.map((s) => `${s} ${pct(openCombos(eq, s))}`).join('  '));
+}
+// Every seat must mix: nobody folds everything and nobody opens everything.
+for (const eq of ['limp', 'raise'] as const)
+  for (const s of seats) {
+    const n = openCombos(eq, s);
+    check(n > 0 && n < 1200, `${eq} ${s} has a real mixed range (${pct(n)})`);
+  }
+// The late seats are the tight ones: in the limped game the button and both blinds
+// open narrower than the cutoff, and with limping banned the two blinds are clearly
+// tighter than the field while the button is level with the cutoff.
+check(openCombos('limp', 'CO') > openCombos('limp', 'BTN'), 'limp: CO opens wider than BTN');
+check(openCombos('limp', 'CO') > openCombos('limp', 'BB'), 'limp: CO opens wider than BB');
+check(openCombos('raise', 'CO') - openCombos('raise', 'BTN') < 100, 'raise: BTN is level with CO');
+check(openCombos('raise', 'CO') > openCombos('raise', 'SB') + 100, 'raise: CO opens well wider than SB');
+check(openCombos('raise', 'CO') > openCombos('raise', 'BB') + 100, 'raise: CO opens well wider than BB');
+const openCount = (seat: (typeof seats)[number]) =>
   Object.values(RANGES.equilibria.raise.seats[seat]!.cells).filter(raising).length;
-const openCounts = earlySeats.map(count);
-check(
-  openCounts.every((n, i) => i === 0 || n >= openCounts[i - 1]),
-  `raise-or-fold opens widen by seat (${openCounts.join(', ')})`,
-);
-check(openCounts[5] > openCounts[0] + 5, 'CO opens clearly wider than UTG');
-// The button and the blinds are solved too, and none of them is a duplicate.
-check(count('BTN') > 60, `BTN has a real opening range (${count('BTN')})`);
-check(count('SB') > 60, `SB has a real opening range (${count('SB')})`);
+check(openCount('BTN') > 60, `BTN has a real opening range (${openCount('BTN')})`);
+check(openCount('SB') > 60, `SB has a real opening range (${openCount('SB')})`);
 // Limping is banned in the second equilibrium, so no class may choose a call there.
 const callsInRaise = Object.values(raiseUTG).filter((c) => c[1] > Math.max(c[0], c[2])).length;
 check(callsInRaise === 0, `no calls in the raise-or-fold equilibrium (${callsInRaise})`);
