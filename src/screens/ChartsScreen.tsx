@@ -56,8 +56,12 @@ const BANNED = -1e6;
 /** The jam slot in a 3-bet cell: the model has no 4-bet to price, so it is never offered. */
 const BANNED3 = -1e9;
 const fmt = (v: number) => (v < BANNED ? '\u2014' : v.toFixed(2));
-/** Mixed frequencies print to one decimal place. */
-const pct1 = (v: number) => `${(100 * v).toFixed(1)}%`;
+/** A share of 1 printed as a percent: one decimal, but no terminating ".0". */
+const pctOf = (frac: number) => `${+((100 * frac).toFixed(1))}%`;
+const pct1 = (v: number) => pctOf(v);
+
+/** The grid prints the ten as "10"; anywhere a card is named it stays "T". */
+const cellName = (name: string) => name.replace(/T/g, '10');
 
 type Mode = 'pure' | 'mixed';
 type Kind = 'rfi' | '3bet';
@@ -71,10 +75,10 @@ export default function ChartsScreen() {
   const [hover, setHover] = useState<string | null>(null);
 
   const depthKey = String(depth);
-  /** The openers this seat actually faces at this depth. */
-  const opens = OPENS.filter((o) => THREE_BET[`${seat}|${o}`]?.[depthKey]);
+  /** Every other seat can have opened: any seat may raise, and the hero can act again after it. */
+  const opens = OPENS.filter((o) => o !== seat && THREE_BET[o]?.[depthKey]);
   const openNow = opens.includes(open) ? open : opens[0];
-  const eq3 = kind === '3bet' && openNow ? THREE_BET[`${seat}|${openNow}`]?.[depthKey] : undefined;
+  const eq3 = kind === '3bet' && openNow ? THREE_BET[openNow]?.[depthKey] : undefined;
   const range = kind === 'rfi' ? RANGES.seats[seat]?.[depthKey] : undefined;
 
   // The stored 3-bet table is equity against the opener's range, not a chart:
@@ -106,7 +110,7 @@ export default function ChartsScreen() {
   const label: Record<Action, string> = {
     jam: 'All-in',
     raise: kind === '3bet' ? '3-bet' : raiseLabel,
-    call: kind === '3bet' ? 'Flat call' : 'Call / Check',
+    call: kind === '3bet' ? 'Call' : 'Call / Check',
     fold: 'Fold',
   };
 
@@ -139,7 +143,7 @@ export default function ChartsScreen() {
     return by;
   }, [pureMap, mixMap, mode]);
 
-  const pct = (n: number) => ((100 * n) / 1326).toFixed(1);
+  const pct = (n: number) => `${+((100 * n) / 1326).toFixed(1)}`;
   const combos = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
 
   /** A four-way split of the cell, left to right: jam, raise, call, fold. */
@@ -194,7 +198,7 @@ export default function ChartsScreen() {
             one it raises with in the RFI solve at this depth. The chart is a ranking, not a solved equilibrium: each
             hand class is ordered by its equity against that range and the order is cut by combos, so the top{' '}
             {(100 * THREE_BET_CUT.bet).toFixed(0)}% of hands 3-bet, the next slice down to{' '}
-            {(100 * THREE_BET_CUT.call).toFixed(0)}% flat-calls and the rest folds. There is no all-in column and no
+            {(100 * THREE_BET_CUT.call).toFixed(0)}% calls and the rest folds. There is no all-in column and no
             mixed view, because the model prices neither a 4-bet nor a post-flop bet. In this variant the ranking is
             not standard: hands holding a wild (2, 3, 4 or 5) jump the queue, and a big unpaired hand without one
             ranks below a small wild holding.
@@ -206,7 +210,7 @@ export default function ChartsScreen() {
             <Segmented<Kind>
               options={[
                 { value: 'rfi', label: 'RFI', title: 'Raise first in: nobody has opened ahead of you' },
-                { value: '3bet', label: '3-bet', title: 'Someone opened ahead of you: 3-bet, flat-call or fold' },
+                { value: '3bet', label: '3-bet', title: 'Someone opened ahead of you: 3-bet, call or fold' },
               ]}
               value={kind}
               onChange={(k) => {
@@ -246,11 +250,11 @@ export default function ChartsScreen() {
                 options={OPENS.map((o) => ({
                   value: o,
                   label: opens.includes(o) ? o : <span className="opacity-40">{o}</span>,
-                  title: opens.includes(o) ? `${o} opened ahead of you` : `${o} cannot open ahead of ${seat}`,
+                  title: opens.includes(o) ? `${o} opened` : `You are ${seat}: you cannot face your own open`,
                 }))}
                 value={openNow ?? 'SB'}
                 onChange={(o) => {
-                  // A greyed opener acts after the hero: it cannot have opened.
+                  // A seat cannot face its own open.
                   if (!opens.includes(o)) return;
                   setOpen(o);
                   setHover(null);
@@ -258,34 +262,33 @@ export default function ChartsScreen() {
               />
             </div>
           )}
-          <Segmented<Seat>
-            options={SEATS.map((s) => ({
-              value: s,
-              label:
-                kind === 'rfi'
-                  ? RANGES.seats[s]?.[depthKey] ? s : <span className="opacity-40">{s}</span>
-                  : OPENS.some((o) => THREE_BET[`${s}|${o}`]?.[depthKey]) ? s : <span className="opacity-40">{s}</span>,
-              title:
-                kind === 'rfi'
-                  ? RANGES.seats[s]?.[depthKey] ? s : `${s} is not solved at this depth`
-                  : OPENS.some((o) => THREE_BET[`${s}|${o}`]?.[depthKey])
-                    ? `${s} facing an open`
-                    : `${s} has no 3-bet spot`,
-            }))}
-            value={seat}
-            onChange={(s) => {
-              setSeat(s);
-              setHover(null);
-            }}
-          />
+          <div>
+            {kind === '3bet' && (
+              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Your seat</div>
+            )}
+            <Segmented<Seat>
+              options={SEATS.map((s) => ({
+                value: s,
+                label:
+                  kind === 'rfi' ? (RANGES.seats[s]?.[depthKey] ? s : <span className="opacity-40">{s}</span>) : s,
+                title:
+                  kind === 'rfi'
+                    ? RANGES.seats[s]?.[depthKey] ? s : `${s} is not solved at this depth`
+                    : `You are ${s}: the chart is set by the opener in the Open row`,
+              }))}
+              value={seat}
+              onChange={(s) => {
+                setSeat(s);
+                setHover(null);
+              }}
+            />
+          </div>
         </div>
         <div className="mt-2 text-[11px] text-slate-500">
           {kind === '3bet'
             ? openNow
-              ? `${seat} facing a ${openNow} open at ${depth} deep — equity against ${openNow}'s opening range, cut into 3-bet / call / fold.`
-              : seat === 'SB'
-                ? 'The SB acts first: nobody has opened ahead of it, so it has no 3-bet chart.'
-                : `${seat} has no 3-bet chart yet — only SB, BB, UTG, UTG+1 and UTG+2 are solved.`
+              ? `${seat} facing a ${openNow} open at ${depth} deep — equity against ${openNow}'s opening range, cut into 3-bet / call / fold. Every seat facing the same open reads the same column.`
+              : 'Pick the seat that opened.'
             : jamOffered
               ? `At ${depth} deep the open shove is a real action: ${(depth / pot).toFixed(1)}× the pot.`
               : `At ${depth} deep the open shove is not offered: ${(depth / pot).toFixed(0)}× the pot is a pure bluff, so the chart is jam-free by construction.`}
@@ -309,7 +312,7 @@ export default function ChartsScreen() {
                       cell
                         ? kind === '3bet'
                           ? `${name} — ${actionWord(d!.action)} vs ${openNow}'s open` +
-                            `\nEquity against that range ${(100 * eq3![name]).toFixed(1)}%`
+                            `\nEquity against that range ${pctOf(eq3![name])}`
                           : showMix
                             ? `${name} — all-in ${pct1(mix![JAM])} · raise ${pct1(mix![RAISE])} · call ${pct1(mix![CALL])} · fold ${pct1(mix![FOLD])}` +
                               `\nAverage strategy; best single action ${actionWord(d!.action)} (EV ${fmt(d!.ev)})`
@@ -327,7 +330,7 @@ export default function ChartsScreen() {
                       textShadow: '0 1px 1px rgba(0,0,0,0.35)',
                     }}
                   >
-                    {name}
+                    {cellName(name)}
                   </div>
                 );
               }),
@@ -411,7 +414,7 @@ export default function ChartsScreen() {
                 <div className="pt-1 text-[10px] leading-relaxed text-slate-600">
                   {combosOf(hover ?? '')} combos ·{' '}
                   {kind === '3bet' && eq3 && hover
-                    ? `equity ${(100 * eq3[hover]).toFixed(1)}% vs ${openNow}'s open`
+                    ? `equity ${pctOf(eq3[hover])} vs ${openNow}'s open`
                     : `best single action ${actionWord(decide(hovered).action)} (${fmt(decide(hovered).ev)})`}
                 </div>
               </>
@@ -426,8 +429,8 @@ export default function ChartsScreen() {
 
       <p className="text-[11px] leading-relaxed text-slate-500">
         {kind === 'rfi'
-          ? 'One model, nine stack depths. Because nobody can bet after the flop here, an open shove only exists while the stack is a few pots deep: at 75 and above it is not offered, and the chart is raise, flat-call or fold. At 50 and 25 the shove takes over and the raise nearly disappears. These are not claims about your table — how often the players behind call moves the call column a lot; the ordering of hands barely moves at all.'
-          : 'Only SB, BB, UTG, UTG+1 and UTG+2 have 3-bet charts so far. The flat-call band is the widest guess in the model: the solver here prices no post-flop betting, so a call is worth what the hand realises after the flop, and the cut at ' +
+          ? 'One model, nine stack depths. Because nobody can bet after the flop here, an open shove only exists while the stack is a few pots deep: at 75 and above it is not offered, and the chart is raise, call or fold. At 50 and 25 the shove takes over and the raise nearly disappears. These are not claims about your table — how often the players behind call moves the call column a lot; the ordering of hands barely moves at all.'
+          : 'Every seat is here, and the hero can be any of the nine: the chart is set by the seat that opened, because the field behind is folded and the model ends at the 3-bet, so the hero\u2019s own position never enters the number. The call band is the widest guess in the model: the solver here prices no post-flop betting, so a call is worth what the hand realises after the flop, and the cut at ' +
             (100 * THREE_BET_CUT.call).toFixed(0) +
             '% of combos stands in for that. Read the 3-bet band as the hands worth taking to war and the call band as the rest that is too strong to fold.'}
       </p>

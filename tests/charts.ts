@@ -103,34 +103,37 @@ for (const d of depths) {
   check(agree > 100, `${d} BTN pure and mixed agree on most classes (${agree}/${seen})`);
 }
 
-// The 3-bet charts: only the five seats the user asked for, each against the
-// openers that actually act before it, all nine depths, all 169 classes.
+// The 3-bet charts: any seat can open, so there are nine columns, each solved at
+// all nine depths for all 169 classes. The stored number is the hero's equity
+// against the opener's range, and the hero's own seat never enters it: everyone
+// between the two folded and the model ends at the 3-bet.
 const ORDER: Seat[] = ['SB', 'BB', 'UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN'];
-const legal = new Set<string>();
-for (let o = 0; o < ORDER.length; o++)
-  for (let h = o + 1; h < ORDER.length; h++)
-    if (OPENS.includes(ORDER[o] as never) && ['BB', 'UTG', 'UTG+1', 'UTG+2'].includes(ORDER[h]))
-      legal.add(`${ORDER[h]}|${ORDER[o]}`);
-check(Object.keys(THREE_BET).length === 10, `ten 3-bet spots (${Object.keys(THREE_BET).length})`);
-for (const key of Object.keys(THREE_BET)) {
-  const [hero, opener] = key.split('|');
-  check(legal.has(key), `${key} is a spot that can happen`);
-  const spot = THREE_BET[key];
-  check(Object.keys(spot).length === 9, `${key} solved at nine depths`);
+check(Object.keys(THREE_BET).length === 9, `nine 3-bet columns (${Object.keys(THREE_BET).length})`);
+for (const opener of ORDER) {
+  const col = THREE_BET[opener];
+  check(!!col, `${opener} can open and has a 3-bet column`);
+  if (!col) continue;
+  check(Object.keys(col).length === 9, `${opener}'s column covers nine depths`);
   for (const d of depths) {
-    const row = spot[String(d)];
-    check(!!row && Object.keys(row).length === 169, `${key} ${d} has 169 class equities`);
+    const row = col[String(d)];
+    check(!!row && Object.keys(row).length === 169, `${opener} ${d} has 169 class equities`);
     if (!row) continue;
     const vals = Object.values(row);
-    check(vals.every((v) => v >= 0 && v <= 1), `${key} ${d} equities are fractions`);
+    check(vals.every((v) => v >= 0 && v <= 1), `${opener} ${d} equities are fractions`);
   }
+}
+// Every seat faces the other eight, and each of those opens has a column.
+for (const hero of ORDER) {
+  const facing = OPENS.filter((o) => o !== hero);
+  check(facing.length === 8, `${hero} can face eight openers (${facing.length})`);
+  check(facing.every((o) => !!THREE_BET[o]), `${hero} finds a chart for every one of them`);
 }
 
 // The chart is this ranking cut by combos, so the cut must land where it says:
-// the 3-bet slice is THREE_BET_CUT.bet of all 1,326 combos, the flat the rest
-// of the way to THREE_BET_CUT.call, and nothing is left out.
-for (const key of Object.keys(THREE_BET)) {
-  const row = THREE_BET[key]['100'];
+// the 3-bet slice is THREE_BET_CUT.bet of all 1,326 combos, the call the rest of
+// the way to THREE_BET_CUT.call, and nothing is left out.
+for (const opener of ORDER) {
+  const row = THREE_BET[opener]['100'];
   const order = Object.entries(row).sort((a, b) => b[1] - a[1]);
   let combos = 0;
   let bet = 0;
@@ -141,9 +144,15 @@ for (const key of Object.keys(THREE_BET)) {
     if (share <= THREE_BET_CUT.bet) bet += combosOf(name);
     else if (share <= THREE_BET_CUT.call) call += combosOf(name);
   }
-  check(combos === 1326, `${key} ranking covers all 1,326 combos`);
-  check(Math.abs(bet / 1326 - THREE_BET_CUT.bet) < 0.02, `${key} 3-bets about ${pct(THREE_BET_CUT.bet)} of combos (${pct(bet)})`);
-  check(Math.abs((bet + call) / 1326 - THREE_BET_CUT.call) < 0.02, `${key} 3-bets or flats about ${pct(THREE_BET_CUT.call)} (${pct(bet + call)})`);
+  check(combos === 1326, `vs ${opener} the ranking covers all 1,326 combos`);
+  check(
+    Math.abs(bet / 1326 - THREE_BET_CUT.bet) < 0.02,
+    `vs ${opener} 3-bets about ${+(100 * THREE_BET_CUT.bet).toFixed(1)}% of combos (${pct(bet)})`,
+  );
+  check(
+    Math.abs((bet + call) / 1326 - THREE_BET_CUT.call) < 0.02,
+    `vs ${opener} 3-bets or calls about ${+(100 * THREE_BET_CUT.call).toFixed(1)}% (${pct(bet + call)})`,
+  );
 }
 
 console.log(bad === 0 ? 'chart checks passed' : `${bad} chart checks FAILED`);

@@ -227,6 +227,9 @@ function MdBody({ lines }: { lines: string[] }) {
   return <>{out}</>;
 }
 
+/** Documents whose sidebar lists only the main sections (1, 2, ... 10), not every clause. */
+const MAIN_ONLY: RuleDocId[] = ['full', 'core'];
+
 export default function RulesScreen() {
   const [docId, setDocId] = useState<RuleDocId>('full');
   const [q, setQ] = useState('');
@@ -241,7 +244,15 @@ export default function RulesScreen() {
   );
   const doc = docs.find((d) => d.id === docId)!;
   const blocks = useMemo(() => splitMd(doc.text), [doc.text]);
-  const toc = blocks.filter((b) => b.head);
+  const mainOnly = MAIN_ONLY.includes(doc.id);
+  // The rulebook and the Hold'em cut list their main sections only: "1. THE
+  // GAME", "2. CARD VALUES" and so on. The deeper clauses stay in the page
+  // itself, so nothing is lost from the reading pane.
+  const toc = blocks.filter(
+    (b) =>
+            b.head &&
+            (!mainOnly || (b.number !== null && !b.number.includes('.') && Number(b.number) <= 9)),
+  );
 
   const filtered = q.trim()
     ? toc.filter((b) => `${b.number ?? ''} ${b.head}`.toLowerCase().includes(q.trim().toLowerCase()))
@@ -277,7 +288,7 @@ export default function RulesScreen() {
             ))}
           </div>
         </Panel>
-        <Panel title="Sections">
+        <Panel title={mainOnly ? 'Main sections' : 'Sections'}>
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
