@@ -70,6 +70,7 @@ export const SOLVED: string[] = [
   'ace_natural_four_flat',
   'natural_wild_ace_flat',
   'natural_uncounted_four_flat',
+  'king_wild_four_flat_5nat',
 ];
 
 export const SOLVED_KEYS: string[] = ALL_KEYS.filter((k) => SOLVED.includes(k));
