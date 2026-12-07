@@ -1,5 +1,6 @@
 import { OPENS, RANGES, THREE_BET, THREE_BET_CUT, type Cell, type Depth, type Seat } from '../src/data/ranges';
-import { RANGES_ACE, RANGES_ACE_THREE_BET } from '../src/data/rangesAce';
+import { DEFAULT_RULES, type GameRules } from '../src/engine/rules';
+import { presetFor } from '../src/data/solvedRanges';
 
 let bad = 0;
 function check(ok: boolean, label: string) {
@@ -156,33 +157,42 @@ for (const opener of ORDER) {
   );
 }
 
-// The 2s-as-aces preset is a separate solve with the same shape. It only has
-// to be complete and self-consistent; its numbers are whatever the solver found.
-let aceShape = true;
-let aceWorst = 0;
-for (const seat of seats) {
-  for (const d of depths) {
-    const s = RANGES_ACE.seats[seat]?.[String(d)];
-    if (!s || Object.keys(s.pure).length !== 169 || Object.keys(s.mix).length !== 169) aceShape = false;
-    else for (const m of Object.values(s.mix)) aceWorst = Math.max(aceWorst, Math.abs(sum(m) - 1));
+// Every house-rule preset is a complete solve of its own: nine seats, nine
+// depths, 169 classes per depth and nine full 3-bet columns. The numbers are
+// whatever the solver found for that setting.
+const ruleSets: GameRules[] = [];
+for (const two of ['king', 'ace', 'natural'] as const)
+  for (const quadsCap of [false, true]) ruleSets.push({ ...DEFAULT_RULES, two, quadsCap });
+const presetLabels = new Set<string>();
+let presetOk = true;
+let presetWorst = 0;
+for (const r of ruleSets) {
+  const p = presetFor(r);
+  presetLabels.add(p.label);
+  for (const seat of seats) {
+    for (const d of depths) {
+      const s = p.rfi.seats[seat]?.[String(d)];
+      if (!s || Object.keys(s.pure).length !== 169 || Object.keys(s.mix).length !== 169) presetOk = false;
+      else for (const m of Object.values(s.mix)) presetWorst = Math.max(presetWorst, Math.abs(sum(m) - 1));
+    }
+  }
+  for (const opener of ORDER) {
+    const col = p.three[opener];
+    if (!col || Object.keys(col).length !== 9) presetOk = false;
+    else
+      for (const d of depths) {
+        const row = col[String(d)];
+        if (!row || Object.keys(row).length !== 169) presetOk = false;
+        else if (!Object.values(row).every((v) => v >= 0 && v <= 1)) presetOk = false;
+      }
   }
 }
-check(aceShape, 'the 2s-as-aces preset covers nine seats, nine depths, 169 classes');
-check(aceWorst < 0.002, `every 2s-as-aces mix sums to 1 (worst ${aceWorst.toFixed(5)})`);
-let aceCols = true;
-for (const opener of ORDER) {
-  const col = RANGES_ACE_THREE_BET[opener];
-  if (!col || Object.keys(col).length !== 9) aceCols = false;
-  else
-    for (const d of depths) {
-      const row = col[String(d)];
-      if (!row || Object.keys(row).length !== 169) aceCols = false;
-      else if (!Object.values(row).every((v) => v >= 0 && v <= 1)) aceCols = false;
-    }
-}
-check(aceCols, 'the 2s-as-aces preset carries nine complete 3-bet columns');
+check(presetOk, 'every solved preset covers nine seats, nine depths, 169 classes');
+check(presetWorst < 0.002, `every preset mix sums to 1 (worst ${presetWorst.toFixed(5)})`);
+check(presetLabels.size === 6, 'the six settings combinations map to six distinct presets');
 check(
-  JSON.stringify(RANGES_ACE.seats.UTG['100'].mix.AA) !== JSON.stringify(RANGES.seats.UTG['100'].mix.AA),
+  JSON.stringify(presetFor({ ...DEFAULT_RULES, two: 'ace' }).rfi.seats.UTG['100'].mix.AA) !==
+    JSON.stringify(RANGES.seats.UTG['100'].mix.AA),
   'the 2s-as-aces preset is a different solve from the default',
 );
 

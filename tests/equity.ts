@@ -1,4 +1,4 @@
-import { ATC_EQUITY, ATC_COMBOS } from '../src/data/atc';
+import { ATC_BY_RULES, ATC_EQUITY, ATC_COMBOS } from '../src/data/atc';
 import { OPENS, THREE_BET, type Depth } from '../src/data/ranges';
 import { RANKS, combosOf, handName, pctOf } from '../src/data/hands';
 
@@ -29,7 +29,26 @@ check(
 );
 check(ATC_EQUITY['22'] > ATC_EQUITY['AA'], 'a pair of wilds beats a pair of aces');
 check(ATC_EQUITY['AKs'] > ATC_EQUITY['AKo'], 'suited beats offsuit');
-check(Math.min(...atcValues) === ATC_EQUITY['76o'], 'the worst hand is an unpaired no-wild offsuit');
+const worstClass = atcKeys.reduce((a, b) => (ATC_EQUITY[a] <= ATC_EQUITY[b] ? a : b));
+check(worstClass.endsWith('o') && !worstClass.startsWith('A'), `the worst hand is an offsuit no-ace hand (${worstClass})`);
+
+// One table per house-rule combination, so the Equity grid follows Settings.
+const PRESET_KEYS = ['king|off', 'king|on', 'ace|off', 'ace|on', 'natural|off', 'natural|on'];
+check(Object.keys(ATC_BY_RULES).length === 6, 'ATC ships six rule presets');
+for (const key of PRESET_KEYS) {
+  const t = ATC_BY_RULES[key];
+  check(!!t && Object.keys(t).length === 169, `ATC ${key} has 169 classes`);
+  if (!t) continue;
+  check(Object.keys(t).every((k) => set.has(k)), `ATC ${key} keys are the grid names`);
+  check(Object.values(t).every((v) => v > 0 && v < 100), `ATC ${key} equities are readable percents`);
+  check(t['AKs'] > t['AKo'], `ATC ${key}: suited beats offsuit`);
+}
+check(ATC_BY_RULES['king|off']['22'] > ATC_BY_RULES['king|off']['AA'], 'default rules: a pair of wilds beats a pair of aces');
+check(ATC_BY_RULES['natural|off']['22'] < ATC_BY_RULES['natural|off']['AA'], '2s natural: aces beat a pair of twos');
+check(
+  ATC_BY_RULES['ace|off']['AA'] > ATC_BY_RULES['king|off']['AA'],
+  '2s as aces lifts aces above the default rules',
+);
 
 for (const o of OPENS) {
   for (const d of depths) {

@@ -1,6 +1,9 @@
 import { useState } from 'react';
-import { ATC_EQUITY, ATC_COMBOS, ATC_TRIALS } from '../data/atc';
-import { OPENS, RANGES, THREE_BET, type Depth, type Seat } from '../data/ranges';
+import { ATC_COMBOS, ATC_TRIALS } from '../data/atc';
+import { atcFor, presetFor } from '../data/solvedRanges';
+import { OPENS, type Depth, type Seat } from '../data/ranges';
+import { DEFAULT_RULES } from '../engine/rules';
+import { useSettings } from '../settings';
 import { RANKS, SEATS, combosOf, handName, pctOf } from '../data/hands';
 import { Panel, Segmented, cx } from '../components/ui';
 
@@ -25,6 +28,15 @@ function heat(frac: number): string {
 const GRID = RANKS.map((_, i) => RANKS.map((__, j) => handName(i, j)));
 
 export default function EquityScreen() {
+  const { rules } = useSettings();
+  const preset = presetFor(rules);
+  const atc = atcFor(rules);
+  const THREE_BET = preset.three;
+  const RANGES = preset.rfi;
+  /** Switches beyond the wild-2 / quads-cap presets that these grids do not model. */
+  const unmodelled = (['three', 'four', 'five'] as const)
+    .filter((k) => rules[k] !== DEFAULT_RULES[k])
+    .map((k) => k);
   const [vs, setVs] = useState<Vs>('atc');
   const [open, setOpen] = useState<Seat>('SB');
   const [depth, setDepth] = useState<Depth>(100);
@@ -38,7 +50,7 @@ export default function EquityScreen() {
   /** Shares of 1 for every class, or undefined where there is no number. */
   const eqOf = (name: string): number | undefined => {
     if (vs === 'atc') {
-      const v = ATC_EQUITY[name];
+      const v = atc[name];
       return v === undefined ? undefined : v / 100;
     }
     return rangeEq?.[name];
@@ -51,9 +63,15 @@ export default function EquityScreen() {
   const hiHand = GRID.flat().find((n) => eqOf(n) === hi) ?? '';
   const hoverEquity = hover ? eqOf(hover) : undefined;
 
+  // The shape of the ATC grid moves with the wild-2 setting, so the note does too.
+  const atcNote =
+    rules.two === 'natural'
+      ? 'With 2s natural there is no free rank upgrade: aces lead, 55 is the one wild pair, and 22 is an ordinary pair.'
+      : `The wild ranks dominate this scale: every 2 and 5 starts near the top, and 22 is the strongest hand in the game${rules.quadsCap ? ', though the quads cap pulls the wild pairs back towards the field' : ' because a pair of wilds already makes quads or better'}.`;
+
   const caption =
     vs === 'atc'
-      ? 'Each square is that starting hand against one random hand (any two cards), heads-up, five cards to come.'
+      ? `Each square is that starting hand against one random hand (any two cards), heads-up, five cards to come. ${atcNote}`
       : `Each square is that starting hand against the range ${openNow ?? '—'} opens with at ${depth} deep, from the same solve the Charts tab uses.`;
 
   return (
@@ -108,6 +126,18 @@ export default function EquityScreen() {
                 />
               </div>
             </>
+          )}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+          <span className="rounded bg-[#242a31] px-2 py-0.5 font-medium text-slate-300">
+            Solved with {preset.label}
+          </span>
+          {unmodelled.length > 0 && (
+            <span className="text-amber-300/80">
+              Your Settings also change{' '}
+              {unmodelled.length === 1 ? unmodelled[0] : `${unmodelled.slice(0, -1).join(', ')} and ${unmodelled[unmodelled.length - 1]}`}
+              ; only the wild 2s and the quads cap have their own numbers here.
+            </span>
           )}
         </div>
         <div className="mt-2 text-[11px] leading-relaxed text-slate-500">
@@ -181,7 +211,7 @@ export default function EquityScreen() {
             </div>
             <div className="mt-2 border-t border-[#242a31] pt-2 text-[10px] leading-relaxed text-slate-500">
               {vs === 'atc'
-                ? 'The wild ranks dominate this scale: every 2 and 5 starts near the top, and 22 is the strongest hand in the game because a pair of wilds already makes quads or better.'
+                ? atcNote
                 : 'Against a real opening range the floor rises: the weakest offsuit hands sit in the thirties and forties, and the wild pairs still tower over everything else.'}
             </div>
           </div>
