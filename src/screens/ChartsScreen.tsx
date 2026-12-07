@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react';
 import {
   OPENS,
-  RANGES,
-  THREE_BET,
+  RANGES as RANGES_DEFAULT,
+  THREE_BET as THREE_BET_DEFAULT,
   type Cell,
   type Depth,
   type Open,
   type Seat,
 } from '../data/ranges';
 import { THREE_BET_CUT } from '../data/ranges';
+import { RANGES_ACE, RANGES_ACE_THREE_BET } from '../data/rangesAce';
+import { DEFAULT_RULES, type GameRules } from '../engine/rules';
+import { useSettings } from '../settings';
 import { SEATS, combosOf, handName, pctOf } from '../data/hands';
 import { Segmented, cx } from '../components/ui';
 
@@ -28,6 +31,29 @@ const SWATCH: Record<Action | 'out', string> = {
 };
 
 const ACTIONS: Action[] = ['jam', 'raise', 'call', 'fold'];
+
+/** How the Settings panel names each switch, for the "solved with" note. */
+const RULE_LABEL: Record<string, string> = {
+  'two:ace': '2s can be aces',
+  'two:natural': '2s natural',
+  'three:uncounted': '3s uncounted',
+  'three:natural': '3s natural',
+  'four:ace': '4s can be aces',
+  'four:natural': '4s natural',
+  'five:natural': '5s natural',
+};
+
+/** Switches in the current rule set that no solved preset covers. */
+function unsolvedSwitches(rules: GameRules, twoPreset: boolean): string[] {
+  const out: string[] = [];
+  (['two', 'three', 'four', 'five'] as const).forEach((k) => {
+    if (rules[k] === DEFAULT_RULES[k]) return;
+    if (k === 'two' && twoPreset) return;
+    out.push(RULE_LABEL[`${k}:${rules[k]}`] ?? k);
+  });
+  if (rules.quadsCap !== DEFAULT_RULES.quadsCap) out.push('the quads cap');
+  return out;
+}
 
 /** The action with the highest EV; folding is 0 and a ban is a huge negative. */
 function decide(cell: Cell): { action: Action; ev: number } {
@@ -51,6 +77,13 @@ type Mode = 'pure' | 'mixed';
 type Kind = 'rfi' | '3bet';
 
 export default function ChartsScreen() {
+  const { rules } = useSettings();
+  // One preset exists for each solve we have shipped; anything else reads the
+  // closest one, and the note under the title says so.
+  const twoPreset = rules.two === 'ace';
+  const RANGES = twoPreset ? RANGES_ACE : RANGES_DEFAULT;
+  const THREE_BET = twoPreset ? RANGES_ACE_THREE_BET : THREE_BET_DEFAULT;
+  const unsolved = unsolvedSwitches(rules, twoPreset);
   const [depth, setDepth] = useState<Depth>(100);
   const [seat, setSeat] = useState<Seat>('UTG');
   const [mode, setMode] = useState<Mode>('mixed');
@@ -166,6 +199,19 @@ export default function ChartsScreen() {
       <div className="rounded-xl border border-[#2a2f37] bg-[#15181d] p-4">
         <div className="mb-2 text-sm font-semibold text-slate-200">
           {kind === 'rfi' ? 'Preflop charts — 9-max NLH, ante game' : 'Preflop 3-bet charts — 9-max NLH, ante game'}
+        </div>
+        <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+          <span className="rounded bg-[#242a31] px-2 py-0.5 font-medium text-slate-300">
+            Solved with {twoPreset ? 'wild 2s allowed to be aces' : 'the default rules'}
+          </span>
+          {unsolved.length > 0 && (
+            <span className="text-amber-300/80">
+              Your Settings also change{' '}
+              {unsolved.length === 1 ? unsolved[0] : `${unsolved.slice(0, -1).join(', ')} and ${unsolved[unsolved.length - 1]}`}
+              ; there is no separate solve for that, so these grids are the{' '}
+              {twoPreset ? '2s-as-aces' : 'default'} equilibrium.
+            </span>
+          )}
         </div>
         {kind === 'rfi' ? (
           <p className="mb-3 text-xs leading-relaxed text-slate-400">

@@ -1,4 +1,5 @@
 import { OPENS, RANGES, THREE_BET, THREE_BET_CUT, type Cell, type Depth, type Seat } from '../src/data/ranges';
+import { RANGES_ACE, RANGES_ACE_THREE_BET } from '../src/data/rangesAce';
 
 let bad = 0;
 function check(ok: boolean, label: string) {
@@ -154,6 +155,36 @@ for (const opener of ORDER) {
     `vs ${opener} 3-bets or calls about ${+(100 * THREE_BET_CUT.call).toFixed(1)}% (${pct(bet + call)})`,
   );
 }
+
+// The 2s-as-aces preset is a separate solve with the same shape. It only has
+// to be complete and self-consistent; its numbers are whatever the solver found.
+let aceShape = true;
+let aceWorst = 0;
+for (const seat of seats) {
+  for (const d of depths) {
+    const s = RANGES_ACE.seats[seat]?.[String(d)];
+    if (!s || Object.keys(s.pure).length !== 169 || Object.keys(s.mix).length !== 169) aceShape = false;
+    else for (const m of Object.values(s.mix)) aceWorst = Math.max(aceWorst, Math.abs(sum(m) - 1));
+  }
+}
+check(aceShape, 'the 2s-as-aces preset covers nine seats, nine depths, 169 classes');
+check(aceWorst < 0.002, `every 2s-as-aces mix sums to 1 (worst ${aceWorst.toFixed(5)})`);
+let aceCols = true;
+for (const opener of ORDER) {
+  const col = RANGES_ACE_THREE_BET[opener];
+  if (!col || Object.keys(col).length !== 9) aceCols = false;
+  else
+    for (const d of depths) {
+      const row = col[String(d)];
+      if (!row || Object.keys(row).length !== 169) aceCols = false;
+      else if (!Object.values(row).every((v) => v >= 0 && v <= 1)) aceCols = false;
+    }
+}
+check(aceCols, 'the 2s-as-aces preset carries nine complete 3-bet columns');
+check(
+  JSON.stringify(RANGES_ACE.seats.UTG['100'].mix.AA) !== JSON.stringify(RANGES.seats.UTG['100'].mix.AA),
+  'the 2s-as-aces preset is a different solve from the default',
+);
 
 console.log(bad === 0 ? 'chart checks passed' : `${bad} chart checks FAILED`);
 if (bad) process.exit(1);
