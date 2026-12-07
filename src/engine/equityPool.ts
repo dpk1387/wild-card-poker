@@ -29,7 +29,7 @@ export interface RunHandle {
 }
 
 export function isExact(a: Pick<RunArgs, 'board' | 'players' | 'known'>): boolean {
-  return a.board.length === 5 && a.known.length === a.players - 1;
+  return a.board.length >= 3 && a.known.length === a.players - 1;
 }
 
 /** Equity of one seat: a chop is split between the hands that share it. */

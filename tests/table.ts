@@ -18,6 +18,7 @@ import { evalHole, holeCount } from '../src/engine/variant';
 import { computeOuts } from '../src/engine/outs';
 import { simulate } from '../src/engine/equity';
 import { seatEquity } from '../src/engine/equityPool';
+import { compareHands } from '../src/engine/naming';
 import { nameOfHand } from '../src/engine/naming';
 
 let fails = 0;
@@ -278,6 +279,79 @@ setLadder(true);
   ok(holeCount('plo') === 4, 'Omaha deals four hole cards');
   ok(evalHole(hole, parseCards('Ks Kh')!, 'plo', false, DEFAULT_RULES) === null, 'Omaha waits for the flop');
   ok(evalHole(hole, parseCards('Ks Kh 3c 4s 7d')!, 'plo', false, DEFAULT_RULES) !== null, 'Omaha ranks a five-card board');
+}
+
+// --- Postflop all-ins are counted outright, not sampled ----------------
+// Turn and flop: every remaining runout is enumerated, so the answer must
+// match a plain nested-loop count of the same runouts.
+{
+  const brute = (hero: Card[], villain: Card[], board: Card[]) => {
+    const dead = new Set<Card>([...hero, ...villain, ...board]);
+    const deck: Card[] = [];
+    for (let i = 0; i < 52; i++) if (!dead.has(i)) deck.push(i);
+    const need = 5 - board.length;
+    const out = { win: 0, tie: 0, lose: 0, n: 0 };
+    const pick: Card[] = new Array(need);
+    const board5 = new Array<Card>(5);
+    for (let i = 0; i < board.length; i++) board5[i] = board[i];
+    const visit = (at: number, depth: number) => {
+      if (depth === need) {
+        for (let i = 0; i < need; i++) board5[board.length + i] = pick[i];
+        setLadder(true);
+        const a = evalHole(hero, board5, 'nlh', false, DEFAULT_RULES)!;
+        const b = evalHole(villain, board5, 'nlh', false, DEFAULT_RULES)!;
+        const cmp = compareHands(a, b);
+        if (cmp > 0) out.win++;
+        else if (cmp < 0) out.lose++;
+        else out.tie++;
+        out.n++;
+        return;
+      }
+      for (let i = at; i < deck.length; i++) {
+        pick[depth] = deck[i];
+        visit(i + 1, depth + 1);
+      }
+    };
+    visit(0, 0);
+    setLadder(false);
+    return out;
+  };
+
+  const hero = parseCards('As Ks')!;
+  const villain = parseCards('Ah Kh')!;
+  const turn = parseCards('Qs Js 7c 6h')!;
+  const flop = parseCards('Qs Js 7c')!;
+  for (const [name, board, cards] of [
+    ['turn', turn, 44],
+    ['flop', flop, 990],
+  ] as Array<[string, Card[], number]>) {
+    const want = brute(hero, villain, board);
+    const got = simulate({
+      hero,
+      board,
+      players: 2,
+      known: [villain],
+      variant: 'nlh',
+      rules: DEFAULT_RULES,
+      trials: 20000,
+      seed: 7,
+      fhOverFlush: true,
+    });
+    ok(got.exact, `${name}: the answer is counted, not sampled`);
+    ok(got.trials === cards, `${name}: ${cards} runouts counted (got ${got.trials})`);
+    ok(
+      got.seats[0].win === want.win && got.seats[0].tie === want.tie && got.seats[0].lose === want.lose,
+      `${name}: hero counts match brute force (${got.seats[0].win}/${got.seats[0].tie}/${got.seats[0].lose})`,
+    );
+    ok(
+      got.seats[1].win === want.lose && got.seats[1].tie === want.tie && got.seats[1].lose === want.win,
+      `${name}: villain counts are the mirror`,
+    );
+    ok(
+      Math.abs(got.seats[0].frac - (want.win + want.tie / 2)) < 1e-9,
+      `${name}: chopped runouts count half`,
+    );
+  }
 }
 
 setLadder(false);

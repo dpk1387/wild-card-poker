@@ -77,8 +77,10 @@ function rng32(seed: number): () => number {
 
 export function simulate(spec: SimSpec, onProgress?: (p: SimPartial) => boolean): SimPartial {
   setLadder(spec.fhOverFlush);
-  const forcedBoard = spec.board.length === 5;
-  const exact = forcedBoard && spec.known.length === spec.players - 1;
+  // With every hand known and at most two board cards to come, the runout space
+  // is small enough to count outright: 44 cards on the turn, 990 two-card
+  // runouts off a flop.
+  const exact = spec.known.length === spec.players - 1 && 5 - spec.board.length <= 2;
 
   const dead = new Uint8Array(52);
   for (const c of spec.hero) dead[c] = 1;
@@ -108,6 +110,55 @@ export function simulate(spec: SimSpec, onProgress?: (p: SimPartial) => boolean)
   const share: boolean[] = new Array(spec.players).fill(false);
 
   let last = Date.now();
+
+  if (exact) {
+    const boardOut: Card[] = new Array(5);
+    const pick: Card[] = new Array(needBoard);
+    const from = spec.board.length;
+    const count = (at: number, depth: number): void => {
+      if (depth === needBoard) {
+        for (let i = 0; i < from; i++) boardOut[i] = spec.board[i];
+        for (let i = 0; i < needBoard; i++) boardOut[from + i] = pick[i];
+        let best = -1;
+        for (let p = 0; p < spec.players; p++) {
+          const hole = p === 0 ? spec.hero : spec.known[p - 1];
+          const v = evalHole(hole, boardOut, spec.variant, false, spec.rules ?? DEFAULT_RULES);
+          views[p] = v;
+          if (!v) continue;
+          if (best < 0 || compareHands(v, views[best] as HandView) > 0) best = p;
+        }
+        if (best < 0) return;
+        const bestView = views[best] as HandView;
+        let winners = 0;
+        for (let p = 0; p < spec.players; p++) {
+          const v = views[p];
+          share[p] = v !== null && compareHands(v, bestView) === 0;
+          if (share[p]) winners++;
+        }
+        for (let p = 0; p < spec.players; p++) {
+          const v = views[p];
+          if (!v) continue;
+          const st = out.seats[p];
+          st.hist[v.cat]++;
+          if (share[p]) {
+            if (winners === 1) st.win++;
+            else st.tie++;
+            st.frac += 1 / winners;
+          } else {
+            st.lose++;
+          }
+        }
+        out.trials++;
+        return;
+      }
+      for (let i = at; i < deck.length; i++) {
+        pick[depth] = deck[i];
+        count(i + 1, depth + 1);
+      }
+    };
+    count(0, 0);
+    return out;
+  }
 
   for (let t = 0; t < total; t++) {
     // Partial Fisher-Yates over the first `draw` slots.

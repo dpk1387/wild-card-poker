@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Card } from '../engine/cards';
-import { setLadder } from '../engine/evaluate';
+import { Card, FULL_DECK } from '../engine/cards';
+import { HandView, setLadder } from '../engine/evaluate';
 import { Variant, evalHole, holeCount } from '../engine/variant';
 import { compareHands, explainWin, handName, wildNotes } from '../engine/naming';
 import { Aggregate, RunHandle, runEquity, seatEquity } from '../engine/equityPool';
@@ -14,14 +14,23 @@ import { useSettings } from '../settings';
 
 type Pick = { kind: 'board'; a: number } | { kind: 'hand'; a: number; b: number };
 
+/** One deal of the remaining board, and who takes that deal's slice of the pot. */
+type Run = { cards: Card[]; views: Array<HandView | null>; winners: number[] };
+
 const MAX_PLAYERS = 6;
+const TRIALS = 50000;
 const emptyHand = (n: number): Array<Card | null> => Array.from({ length: n }, () => null);
 const full = (h: Array<Card | null>): h is Card[] => h.length > 0 && h.every((c) => c !== null);
 
+/** Sixths cover every share a pot split one, two or three ways can produce. */
+const SIXTH: Record<number, string> = { 0: '—', 1: '⅙', 2: '⅓', 3: '½', 4: '⅔', 5: '⅚', 6: 'all' };
+const shareLabel = (x: number): string => SIXTH[Math.round(x * 6)] ?? `${Math.round(x * 100)}%`;
+
 /**
- * All-in showdown: entered when the money is already in. Type every hand and
- * the board, and the screen shows the cards, each player's share of the pot and
- * the outs that are still live.
+ * All-in showdown for a live table: the money is already in, so type the hands
+ * and the board that is out, and the screen prices the pot. When the players
+ * run it once, twice or three times, the app deals that many runouts from the
+ * stub and splits the pot between them.
  */
 export default function ShowdownScreen() {
   const { rules } = useSettings();
@@ -31,7 +40,8 @@ export default function ShowdownScreen() {
   const [hands, setHands] = useState<Array<Array<Card | null>>>([emptyHand(holeN), emptyHand(holeN)]);
   const [pick, setPick] = useState<Pick | null>(null);
   const [fhOverFlush, setFhOverFlush] = useState(true);
-  const [trials, setTrials] = useState(50000);
+  const [runCount, setRunCount] = useState(1);
+  const [runs, setRuns] = useState<Run[] | null>(null);
   const [agg, setAgg] = useState<Aggregate | null>(null);
   const [running, setRunning] = useState(false);
   const runRef = useRef<RunHandle | null>(null);
@@ -43,8 +53,9 @@ export default function ShowdownScreen() {
   const handKey = hands.map((h) => h.join(',')).join('|');
   const boardKey = board.join(',');
 
-  // Every hand known and every hole card typed: this is a true all-in, so the
-  // rest of the board is the only thing left to come.
+  // One price for the pot: counted outright whenever at most two cards are
+  // left to come, sampled once (not re-rolled) preflop. No trial counter — at
+  // the table you ask once and act.
   useEffect(() => {
     runRef.current?.cancel();
     runRef.current = null;
@@ -61,7 +72,7 @@ export default function ShowdownScreen() {
         board: boardCards,
         players: hands.length,
         known: hands.slice(1) as Card[][],
-        trials,
+        trials: TRIALS,
         fhOverFlush,
         variant,
         rules,
@@ -75,7 +86,13 @@ export default function ShowdownScreen() {
       runRef.current?.cancel();
       runRef.current = null;
     };
-  }, [handKey, boardKey, trials, fhOverFlush, variant, rules]);
+  }, [handKey, boardKey, fhOverFlush, variant, rules]);
+
+  // Any change to the cards voids the dealt runouts: they came from a deck that
+  // no longer matches the table.
+  useEffect(() => {
+    setRuns(null);
+  }, [handKey, boardKey, variant]);
 
   const views = useMemo(() => {
     setLadder(fhOverFlush);
@@ -91,12 +108,12 @@ export default function ShowdownScreen() {
   const ranked = complete ? hands.map((_, i) => i).sort((a, b) => compareHands(views[b]!, views[a]!)) : [];
   const leader = ranked[0];
   const chops = complete ? ranked.filter((i) => i !== leader && compareHands(views[i]!, views[leader]!) === 0) : [];
-  const won = (i: number) => complete && (i === leader || chops.includes(i));
 
   const setVariantAndReset = (v: Variant) => {
     const n = holeCount(v);
     setVariant(v);
     setPick(null);
+    setRuns(null);
     setBoard([null, null, null, null, null]);
     setHands((h) => h.map(() => emptyHand(n)));
     setAgg(null);
@@ -115,20 +132,72 @@ export default function ShowdownScreen() {
         return n;
       });
     } else
-      setHands((prev) =>
-        prev.map((x, k) => (k === slot.a ? x.map((y, l) => (l === slot.b ? c : y)) : x)),
-      );
+      setHands((prev) => prev.map((x, k) => (k === slot.a ? x.map((y, l) => (l === slot.b ? c : y)) : x)));
     setPick(null);
   };
 
+  /** Deal the rest of the board `n` times from the stub, and settle each one. */
+  const deal = (n: number) => {
+    if (!everyHand || !boardOk) return;
+    const stub = FULL_DECK.filter((c) => !used.has(c));
+    for (let i = stub.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = stub[i];
+      stub[i] = stub[j];
+      stub[j] = tmp;
+    }
+    const need = 5 - boardCards.length;
+    setLadder(fhOverFlush);
+    const dealt: Run[] = [];
+    let at = 0;
+    for (let r = 0; r < n; r++) {
+      const cards = stub.slice(at, at + need);
+      at += need;
+      const fullBoard = [...boardCards, ...cards];
+      const vs = hands.map((h) => evalHole(h as Card[], fullBoard, variant, false, rules));
+      let best = -1;
+      for (let p = 0; p < vs.length; p++) {
+        const v = vs[p];
+        if (!v) continue;
+        if (best < 0 || compareHands(v, vs[best] as HandView) > 0) best = p;
+      }
+      const winners =
+        best < 0
+          ? []
+          : vs.map((v, p) => (v && compareHands(v, vs[best] as HandView) === 0 ? p : -1)).filter((p) => p >= 0);
+      dealt.push({ cards, views: vs, winners });
+    }
+    setRuns(dealt);
+  };
+
+  /** How much of the whole pot each seat ends up with across the runs dealt. */
+  const taken = useMemo(() => {
+    const out = hands.map(() => 0);
+    if (!runs || runs.length === 0) return out;
+    for (const r of runs) {
+      if (r.winners.length === 0) continue;
+      for (const w of r.winners) out[w] += 1 / runs.length / r.winners.length;
+    }
+    return out;
+  }, [runs, hands.length]);
+
   const equityOf = (i: number) => seatEquity(agg?.seats[i]);
   const t = agg ? agg.trials : 0;
+  const toCome = 5 - boardCards.length;
+  const street =
+    boardCards.length === 0
+      ? 'Preflop all-in: five cards to come.'
+      : boardCards.length === 3
+        ? 'Flop all-in: two cards to come.'
+        : boardCards.length === 4
+          ? 'Turn all-in: one card to come.'
+          : 'River: the hand is decided.';
 
   return (
     <div className="space-y-4">
       <Panel
         title="All-in showdown"
-        hint="Enter the hands only when the money is already in. Cards, each player's share of the pot and the live outs appear on the screen; the entry fields sit underneath."
+        hint="Live, not a calculator: the money is already in. Type every hand and the board that is out, then run it once, twice or three times and read the split."
         right={
           <div className="flex flex-wrap items-center gap-2">
             <Segmented
@@ -151,32 +220,117 @@ export default function ShowdownScreen() {
           </div>
         }
       >
-        {/* the board, as it is on the table */}
-        <div className="flex flex-wrap items-end gap-2">
-          {board.map((c, i) => (
-            <CardSlot
-              key={i}
-              size="lg"
-              card={c}
-              selected={pick?.kind === 'board' && pick.a === i}
-              onClick={() => {
-                if (i > 0 && board[i - 1] === null && boardCards.length < i) return;
-                setPick({ kind: 'board', a: i });
-              }}
-              onClear={() => setBoard((b) => b.map((x, j) => (j >= i ? null : x)))}
-            />
-          ))}
-          <div className="ml-2 pb-1 text-[11px] text-slate-500">
-            {boardCards.length === 0
-              ? 'Preflop all-in: five cards to come.'
-              : boardCards.length === 3
-                ? 'Flop: two cards to come.'
-                : boardCards.length === 4
-                  ? 'Turn: one card to come.'
-                  : 'River: the hand is decided.'}
+        {/* the table the money is already in the middle of */}
+        <div className="relative overflow-hidden rounded-2xl border border-emerald-950/80 bg-[radial-gradient(ellipse_at_50%_-10%,#1a5140_0%,#103a2c_55%,#08211a_100%)] px-4 py-4 shadow-[inset_0_2px_48px_rgba(0,0,0,0.6)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="rounded-full border border-amber-300/40 bg-amber-300/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-amber-200">
+                All in
+              </span>
+              <span className="text-[11px] text-emerald-100/60">{street}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="flex -space-x-1.5">
+                {[0, 1, 2].map((k) => (
+                  <span
+                    key={k}
+                    className="h-4 w-4 rounded-full border border-amber-900/70 bg-amber-400/80 shadow-[inset_0_-2px_0_rgba(0,0,0,0.25)]"
+                  />
+                ))}
+              </span>
+              <span className="text-[10px] uppercase tracking-wider text-emerald-100/50">pot locked</span>
+            </div>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            {board.map((c, i) => (
+              <CardSlot
+                key={i}
+                size="lg"
+                card={c}
+                selected={pick?.kind === 'board' && pick.a === i}
+                onClick={() => setPick({ kind: 'board', a: i })}
+                onClear={() => setBoard((b) => b.map((x, j) => (j >= i ? null : x)))}
+              />
+            ))}
+          </div>
+          {runs && (
+            <div className="mt-4 space-y-1.5">
+              {runs.map((r, i) => (
+                <div
+                  key={i}
+                  className="flex flex-wrap items-center gap-2 rounded-lg bg-black/25 px-2.5 py-1.5 ring-1 ring-white/5"
+                >
+                  <span className="w-12 text-[10px] font-semibold uppercase tracking-wider text-emerald-100/50">
+                    Run {i + 1}
+                  </span>
+                  <div className="flex gap-1">
+                    {r.cards.length === 0 ? (
+                      <span className="text-[10px] text-emerald-100/40">board already complete</span>
+                    ) : (
+                      r.cards.map((c, j) => <CardFace key={j} card={c} size="sm" />)
+                    )}
+                  </div>
+                  <span className="text-[11px] text-emerald-50/90">
+                    {r.winners.length === 0
+                      ? 'no hand'
+                      : r.winners.length === 1
+                        ? `player ${r.winners[0] + 1} takes ${shareLabel(1 / runs.length)} · ${handName(r.views[r.winners[0]]!).toLowerCase()}`
+                        : `${r.winners.map((w) => `player ${w + 1}`).join(' and ')} split it`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <span className="text-[10px] uppercase tracking-wider text-emerald-100/40">Run it</span>
+            {[1, 2, 3].map((n) => (
+              <button
+                key={n}
+                onClick={() => {
+                  setRunCount(n);
+                  deal(n);
+                }}
+                disabled={!everyHand || !boardOk}
+                className={cx(
+                  'rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors',
+                  runs && runCount === n
+                    ? 'border-amber-300/60 bg-amber-300/15 text-amber-100'
+                    : 'border-emerald-100/15 bg-black/20 text-emerald-100/70 hover:border-emerald-100/30 hover:text-emerald-50',
+                  (!everyHand || !boardOk) && 'cursor-not-allowed opacity-40',
+                )}
+              >
+                {n === 1 ? 'once' : n === 2 ? 'twice' : 'three times'}
+              </button>
+            ))}
+            {runs && (
+              <Btn size="sm" variant="ghost" onClick={() => deal(runCount)}>
+                Deal again
+              </Btn>
+            )}
           </div>
         </div>
 
+        {runs && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#2a2f37] bg-white/[0.02] px-3 py-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Pot split</span>
+            {hands.map((_, i) => (
+              <span
+                key={i}
+                className={cx(
+                  'rounded-md px-2 py-0.5 text-[11px] font-semibold',
+                  taken[i] > 0 ? 'bg-emerald-500/15 text-emerald-200' : 'bg-white/[0.03] text-slate-500',
+                )}
+              >
+                Player {i + 1} {shareLabel(taken[i])}
+              </span>
+            ))}
+            <span className="ml-auto text-[10px] text-slate-600">
+              {runCount === 1 ? 'one board, the whole pot' : `${runCount} boards, a ${shareLabel(1 / runCount)} share each`}
+            </span>
+          </div>
+        )}
+
+        {/* the seats: cards, price of the pot, made hand, live outs */}
         <div className="mt-4 space-y-2">
           {hands.map((h, i) => {
             const v = views[i];
@@ -184,19 +338,22 @@ export default function ShowdownScreen() {
             const eq = equityOf(i);
             const st = agg?.seats[i];
             const n = st ? st.win + st.tie + st.lose : 0;
+            const wonSeat = complete && (i === leader || chops.includes(i));
             return (
               <div
                 key={i}
                 className={cx(
                   'grid items-start gap-3 rounded-lg border px-3 py-2.5 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)_150px_170px]',
-                  complete && won(i) ? 'border-emerald-700/70 bg-emerald-500/[0.06]' : 'border-[#2a2f37] bg-white/[0.02]',
+                  wonSeat ? 'border-emerald-700/70 bg-emerald-500/[0.06]' : 'border-[#2a2f37] bg-white/[0.02]',
                 )}
               >
                 <div>
-                  <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider">
+                  <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider">
                     <span className="text-slate-400">Player {i + 1}</span>
+                    <Tag tone="amber">all in</Tag>
                     {complete && chops.includes(i) && <Tag tone="amber">chop</Tag>}
                     {complete && i === leader && <Tag tone="emerald">winner</Tag>}
+                    {runs && taken[i] > 0 && <Tag tone="emerald">{shareLabel(taken[i])}</Tag>}
                     {!full(h) && <span className="font-normal normal-case tracking-normal text-slate-600">empty</span>}
                   </div>
                   <div className="flex gap-1.5">
@@ -227,7 +384,9 @@ export default function ShowdownScreen() {
                           <div>
                             win {pct(st!.win / n, 1)} · chop {pct(st!.tie / n, 1)} · lose {pct(st!.lose / n, 1)}
                           </div>
-                          <div className="text-slate-600">of the pot, on average</div>
+                          <div className="text-slate-600">
+                            {agg?.exact ? 'of the pot, every runout counted' : `of the pot, ${t.toLocaleString()} runouts`}
+                          </div>
                         </div>
                       </div>
                       <div className="mt-2 flex h-2.5 max-w-[320px] overflow-hidden rounded-full bg-[#2a2f37]">
@@ -238,7 +397,7 @@ export default function ShowdownScreen() {
                     </>
                   ) : (
                     <p className="py-3 text-[11px] text-slate-600">
-                      {running ? 'Dealing the rest of the board…' : agg?.error ?? 'Fill every hand to price the pot.'}
+                      {running ? 'Pricing the pot…' : (agg?.error ?? 'Fill every hand to price the pot.')}
                     </p>
                   )}
                 </div>
@@ -246,7 +405,7 @@ export default function ShowdownScreen() {
                 <div>
                   {v ? (
                     <>
-                      <div className={cx('text-[12px] font-semibold', won(i) ? 'text-emerald-200' : 'text-slate-200')}>
+                      <div className={cx('text-[12px] font-semibold', wonSeat ? 'text-emerald-200' : 'text-slate-200')}>
                         {handName(v)}
                       </div>
                       <div className="text-[10px] text-slate-500">
@@ -292,45 +451,41 @@ export default function ShowdownScreen() {
           })}
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-[#2a2f37] pt-2 text-[10px] text-slate-500">
-          <div className="text-right leading-tight">
-            {t > 0 ? (
-              <>
-                <span>
-                  {t.toLocaleString()} runouts
-                  {agg ? ` · ${agg.ms} ms` : ''}
-                </span>
-                {agg?.exact ? <span className="ml-2 text-slate-600">every runout counted</span> : null}
-              </>
-            ) : (
-              <span className="text-slate-600">{everyHand ? 'No solve yet' : 'All-in equity needs every hand'}</span>
-            )}
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            <span className="text-slate-600">Runouts</span>
-            <Segmented
-              value={String(trials)}
-              onChange={(v) => setTrials(Number(v))}
-              options={[
-                { value: '20000', label: '20k' },
-                { value: '50000', label: '50k' },
-                { value: '200000', label: '200k' },
-              ]}
-            />
-          </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#2a2f37] pt-2 text-[10px] text-slate-500">
+          <span>
+            {t > 0
+              ? agg?.exact
+                ? `Every runout counted${agg ? ` · ${agg.ms} ms` : ''}`
+                : `${t.toLocaleString()} runouts, asked once${agg ? ` · ${agg.ms} ms` : ''}`
+              : everyHand
+                ? 'No price yet'
+                : 'All-in equity needs every hand'}
+          </span>
+          <span className="ml-auto text-slate-600">
+            {toCome > 0 ? `${toCome} card${toCome === 1 ? '' : 's'} to come` : 'board complete'}
+          </span>
         </div>
       </Panel>
 
       {/* entry lives under the table, not on it */}
       <Panel
         title="Card entry"
-        hint="Type cards here: “As Kh”, “AsKh”, “10d, 9c”. Click a card above to pick it instead."
+        hint="Type what is on the table: “As Kh”, “AsKh”, “10d, 9c”. Click a card above to pick it instead."
         right={
           <div className="flex flex-wrap items-center gap-2">
-            <Btn size="sm" onClick={() => setHands((h) => (h.length >= MAX_PLAYERS ? h : [...h, emptyHand(holeN)]))} disabled={hands.length >= MAX_PLAYERS}>
+            <Btn
+              size="sm"
+              onClick={() => setHands((h) => (h.length >= MAX_PLAYERS ? h : [...h, emptyHand(holeN)]))}
+              disabled={hands.length >= MAX_PLAYERS}
+            >
               Add player
             </Btn>
-            <Btn size="sm" variant="ghost" onClick={() => setHands((h) => (h.length <= 2 ? h : h.slice(0, -1)))} disabled={hands.length <= 2}>
+            <Btn
+              size="sm"
+              variant="ghost"
+              onClick={() => setHands((h) => (h.length <= 2 ? h : h.slice(0, -1)))}
+              disabled={hands.length <= 2}
+            >
               Remove
             </Btn>
             <Btn
@@ -338,6 +493,7 @@ export default function ShowdownScreen() {
               variant="ghost"
               onClick={() => {
                 setBoard([null, null, null, null, null]);
+                setRuns(null);
                 setHands((h) => h.map(() => emptyHand(holeN)));
               }}
             >
@@ -352,7 +508,7 @@ export default function ShowdownScreen() {
             <CardInput
               cards={board}
               max={5}
-              used={new Set([...board, ...hands.flat()].filter((c): c is Card => c !== null) as Card[])}
+              used={new Set(hands.flat().filter((c): c is Card => c !== null) as Card[])}
               onSet={setBoardCards}
               placeholder="Ah Kd 7c 2s 9h"
             />
@@ -375,36 +531,74 @@ export default function ShowdownScreen() {
           ))}
         </div>
         <p className="mt-3 text-[10px] leading-relaxed text-slate-600">
-          Every card is typed once: {handN(holeN)} per player and five on the board
-          {boardCards.length === 5 ? '' : `, ${5 - boardCards.length} still to come`}.{' '}
-          The equity is the share of the pot each hand takes over every runout (or a large sample of them), and the
-          outs are the single cards that would change the winner on the next street.
+          Every card is typed once: {handN(holeN)} per player and the board as it stands
+          {toCome > 0 ? `, ${toCome} still to come` : ''}. The percentage is each hand's share of the pot over the cards
+          that are left — counted outright on the flop and turn, sampled once preflop. Running it twice deals two boards
+          from the stub and splits the pot in two; whoever wins a board takes that half.
         </p>
       </Panel>
 
-      {complete && leader !== undefined && (
-        <Panel title="Verdict">
+      {(complete || runs) && (
+        <Panel title={runs ? 'Result' : 'Verdict'}>
           <div className="space-y-2">
-            {chops.length > 0 ? (
+            {runs ? (
+              <>
+                {runs.map((r, i) => (
+                  <p key={i} className="text-xs text-slate-300">
+                    <span className="text-slate-500">Run {i + 1}:</span>{' '}
+                    {r.winners.length === 0 ? (
+                      'no hand'
+                    ) : r.winners.length === 1 ? (
+                      <>
+                        player {r.winners[0] + 1} takes {shareLabel(1 / runs.length)} of the pot with{' '}
+                        {handName(r.views[r.winners[0]]!).toLowerCase()}.
+                      </>
+                    ) : (
+                      <>
+                        {r.winners.map((w) => `player ${w + 1}`).join(' and ')} chop that {shareLabel(1 / runs.length)},{' '}
+                        {shareLabel(1 / runs.length / r.winners.length)} each.
+                      </>
+                    )}
+                  </p>
+                ))}
+                <p className="text-sm text-emerald-200">
+                  {hands
+                    .map((_, i) => ({ i, x: taken[i] }))
+                    .filter((s) => s.x > 0)
+                    .map((s) => `player ${s.i + 1} takes ${shareLabel(s.x)}`)
+                    .join(' · ')}
+                  .
+                </p>
+                {runs.some((r) => r.winners.length > 1) && (
+                  <p className="text-[11px] text-slate-500">
+                    A chopped board splits its share evenly; a whole chip that cannot be halved goes to the worst seat
+                    (rule 7.4).
+                  </p>
+                )}
+              </>
+            ) : chops.length > 0 ? (
               <>
                 <p className="text-sm text-amber-200">
                   Chop between {[leader, ...chops].map((c) => `player ${c + 1}`).join(', ')}.
                 </p>
                 <p className="text-xs text-slate-400">
-                  Same category, same wild count, same five cards. The pot splits evenly and the odd chip goes to the worst seat (rule 7.4).
+                  Same category, same wild count, same five cards. The pot splits evenly and the odd chip goes to the
+                  worst seat (rule 7.4).
                 </p>
               </>
             ) : (
-              <p className="text-sm text-emerald-200">
-                Player {leader + 1} wins with {handName(views[leader]!).toLowerCase()}.
-              </p>
+              <>
+                <p className="text-sm text-emerald-200">
+                  Player {leader + 1} wins with {handName(views[leader]!).toLowerCase()}.
+                </p>
+                {ranked.slice(1).map((i) => (
+                  <p key={i} className="text-xs text-slate-400">
+                    Player {leader + 1} over player {i + 1}: {explainWin(views[leader]!, views[i]!)}
+                    {views[i]!.cat === views[leader]!.cat && ` (${handName(views[leader]!)} against ${handName(views[i]!)})`}.
+                  </p>
+                ))}
+              </>
             )}
-            {ranked.slice(1).map((i) => (
-              <p key={i} className="text-xs text-slate-400">
-                Player {leader + 1} over player {i + 1}: {explainWin(views[leader]!, views[i]!)}
-                {views[i]!.cat === views[leader]!.cat && ` (${handName(views[leader]!)} against ${handName(views[i]!)})`}.
-              </p>
-            ))}
           </div>
         </Panel>
       )}
