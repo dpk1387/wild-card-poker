@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ATC_COMBOS, ATC_TRIALS } from '../data/atc';
-import { atcFor, presetFor } from '../data/solvedRanges';
+import { atcFor, presetFor, presetGaps } from '../data/solvedRanges';
 import { OPENS, type Depth, type Seat } from '../data/ranges';
 import { DEFAULT_RULES } from '../engine/rules';
 import { useSettings } from '../settings';
@@ -31,12 +31,13 @@ export default function EquityScreen() {
   const { rules } = useSettings();
   const preset = presetFor(rules);
   const atc = atcFor(rules);
-  const THREE_BET = preset.three;
+  const THREE_BET = preset.threeBet;
   const RANGES = preset.rfi;
-  /** Switches beyond the wild-2 / quads-cap presets that these grids do not model. */
-  const unmodelled = (['three', 'four', 'five'] as const)
-    .filter((k) => rules[k] !== DEFAULT_RULES[k])
-    .map((k) => k);
+  /** Switches the chosen preset was not solved with. */
+  const unmodelled = [
+    ...presetGaps(rules, preset),
+    ...(['four', 'five'] as const).filter((k) => rules[k] !== DEFAULT_RULES[k]).map((k) => k),
+  ];
   const [vs, setVs] = useState<Vs>('atc');
   const [open, setOpen] = useState<Seat>('SB');
   const [depth, setDepth] = useState<Depth>(100);
@@ -64,10 +65,17 @@ export default function EquityScreen() {
   const hoverEquity = hover ? eqOf(hover) : undefined;
 
   // The shape of the ATC grid moves with the wild-2 setting, so the note does too.
+  const threeNote =
+    rules.three === 'uncounted'
+      ? ' A 3 that changes suit no longer counts as wild, so 33 sits with the ordinary pairs.'
+      : rules.three === 'natural'
+        ? ' 3s natural removes the third wild rank: 33 is an ordinary pair and only 2s and 5s lift the scale.'
+        : '';
   const atcNote =
-    rules.two === 'natural'
+    (rules.two === 'natural'
       ? 'With 2s natural there is no free rank upgrade: aces lead, 55 is the one wild pair, and 22 is an ordinary pair.'
-      : `The wild ranks dominate this scale: every 2 and 5 starts near the top, and 22 is the strongest hand in the game${rules.quadsCap ? ', though the quads cap pulls the wild pairs back towards the field' : ' because a pair of wilds already makes quads or better'}.`;
+      : `The wild ranks dominate this scale: every 2 and 5 starts near the top, and 22 is the strongest hand in the game${rules.quadsCap ? ', though the quads cap pulls the wild pairs back towards the field' : ' because a pair of wilds already makes quads or better'}.`) +
+    threeNote;
 
   const caption =
     vs === 'atc'

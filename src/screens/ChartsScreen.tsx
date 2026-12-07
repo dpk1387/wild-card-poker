@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { OPENS, THREE_BET_CUT, type Cell, type Depth, type Open, type Seat } from '../data/ranges';
-import { presetFor } from '../data/solvedRanges';
+import { presetFor, presetGaps, type Preset } from '../data/solvedRanges';
 import { DEFAULT_RULES, type GameRules } from '../engine/rules';
 import { useSettings } from '../settings';
 import { SEATS, combosOf, handName, pctOf } from '../data/hands';
@@ -34,10 +34,10 @@ const RULE_LABEL: Record<string, string> = {
   'five:natural': '5s natural',
 };
 
-/** Switches in the current rule set that no solved preset covers. */
-function unsolvedSwitches(rules: GameRules): string[] {
-  const out: string[] = [];
-  (['three', 'four', 'five'] as const).forEach((k) => {
+/** Switches in the current rule set that the chosen preset does not model. */
+function unsolvedSwitches(rules: GameRules, preset: Preset): string[] {
+  const out = presetGaps(rules, preset);
+  (['four', 'five'] as const).forEach((k) => {
     if (rules[k] === DEFAULT_RULES[k]) return;
     out.push(RULE_LABEL[`${k}:${rules[k]}`] ?? k);
   });
@@ -71,8 +71,8 @@ export default function ChartsScreen() {
   // switch reads the default solve, and the note under the title says so.
   const preset = presetFor(rules);
   const RANGES = preset.rfi;
-  const THREE_BET = preset.three;
-  const unsolved = unsolvedSwitches(rules);
+  const THREE_BET = preset.threeBet;
+  const unsolved = unsolvedSwitches(rules, preset);
   const [depth, setDepth] = useState<Depth>(100);
   const [seat, setSeat] = useState<Seat>('UTG');
   const [mode, setMode] = useState<Mode>('mixed');

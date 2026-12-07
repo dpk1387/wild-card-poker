@@ -1,6 +1,6 @@
 import { OPENS, RANGES, THREE_BET, THREE_BET_CUT, type Cell, type Depth, type Seat } from '../src/data/ranges';
 import { DEFAULT_RULES, type GameRules } from '../src/engine/rules';
-import { presetFor } from '../src/data/solvedRanges';
+import { presetFor, presetGaps } from '../src/data/solvedRanges';
 
 let bad = 0;
 function check(ok: boolean, label: string) {
@@ -163,6 +163,8 @@ for (const opener of ORDER) {
 const ruleSets: GameRules[] = [];
 for (const two of ['king', 'ace', 'natural'] as const)
   for (const quadsCap of [false, true]) ruleSets.push({ ...DEFAULT_RULES, two, quadsCap });
+for (const three of ['uncounted', 'natural'] as const)
+  ruleSets.push({ ...DEFAULT_RULES, three });
 const presetLabels = new Set<string>();
 let presetOk = true;
 let presetWorst = 0;
@@ -177,7 +179,7 @@ for (const r of ruleSets) {
     }
   }
   for (const opener of ORDER) {
-    const col = p.three[opener];
+    const col = p.threeBet[opener];
     if (!col || Object.keys(col).length !== 9) presetOk = false;
     else
       for (const d of depths) {
@@ -189,12 +191,24 @@ for (const r of ruleSets) {
 }
 check(presetOk, 'every solved preset covers nine seats, nine depths, 169 classes');
 check(presetWorst < 0.002, `every preset mix sums to 1 (worst ${presetWorst.toFixed(5)})`);
-check(presetLabels.size === 6, 'the six settings combinations map to six distinct presets');
+check(presetLabels.size === 8, 'the eight settings combinations map to eight distinct presets');
+check(
+  ruleSets.every((r) => presetGaps(r, presetFor(r)).length === 0),
+  'every solved setting has no gap against its preset',
+);
 check(
   JSON.stringify(presetFor({ ...DEFAULT_RULES, two: 'ace' }).rfi.seats.UTG['100'].mix.AA) !==
     JSON.stringify(RANGES.seats.UTG['100'].mix.AA),
   'the 2s-as-aces preset is a different solve from the default',
 );
+check(
+  JSON.stringify(presetFor({ ...DEFAULT_RULES, three: 'natural' }).rfi.seats.UTG['100'].mix.AA) !==
+    JSON.stringify(RANGES.seats.UTG['100'].mix.AA),
+  'the 3s-natural preset is a different solve from the default',
+);
+const mixed = { ...DEFAULT_RULES, two: 'ace', three: 'natural' } as GameRules;
+check(presetFor(mixed).assumes.three === 'natural', 'a mixed setting falls back to the 3s solve');
+check(presetGaps(mixed, presetFor(mixed)).includes('2s can be aces'), 'and reports the 2s gap');
 
 console.log(bad === 0 ? 'chart checks passed' : `${bad} chart checks FAILED`);
 if (bad) process.exit(1);

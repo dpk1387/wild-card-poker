@@ -33,8 +33,17 @@ const worstClass = atcKeys.reduce((a, b) => (ATC_EQUITY[a] <= ATC_EQUITY[b] ? a 
 check(worstClass.endsWith('o') && !worstClass.startsWith('A'), `the worst hand is an offsuit no-ace hand (${worstClass})`);
 
 // One table per house-rule combination, so the Equity grid follows Settings.
-const PRESET_KEYS = ['king|off', 'king|on', 'ace|off', 'ace|on', 'natural|off', 'natural|on'];
-check(Object.keys(ATC_BY_RULES).length === 6, 'ATC ships six rule presets');
+const PRESET_KEYS = [
+  'king|off|wild',
+  'king|on|wild',
+  'ace|off|wild',
+  'ace|on|wild',
+  'natural|off|wild',
+  'natural|on|wild',
+  'king|off|uncounted',
+  'king|off|natural',
+];
+check(Object.keys(ATC_BY_RULES).length === 8, 'ATC ships eight rule presets');
 for (const key of PRESET_KEYS) {
   const t = ATC_BY_RULES[key];
   check(!!t && Object.keys(t).length === 169, `ATC ${key} has 169 classes`);
@@ -43,11 +52,15 @@ for (const key of PRESET_KEYS) {
   check(Object.values(t).every((v) => v > 0 && v < 100), `ATC ${key} equities are readable percents`);
   check(t['AKs'] > t['AKo'], `ATC ${key}: suited beats offsuit`);
 }
-check(ATC_BY_RULES['king|off']['22'] > ATC_BY_RULES['king|off']['AA'], 'default rules: a pair of wilds beats a pair of aces');
-check(ATC_BY_RULES['natural|off']['22'] < ATC_BY_RULES['natural|off']['AA'], '2s natural: aces beat a pair of twos');
+check(ATC_BY_RULES['king|off|wild']['22'] > ATC_BY_RULES['king|off|wild']['AA'], 'default rules: a pair of wilds beats a pair of aces');
+check(ATC_BY_RULES['natural|off|wild']['22'] < ATC_BY_RULES['natural|off|wild']['AA'], '2s natural: aces beat a pair of twos');
 check(
-  ATC_BY_RULES['ace|off']['AA'] > ATC_BY_RULES['king|off']['AA'],
+  ATC_BY_RULES['ace|off|wild']['AA'] > ATC_BY_RULES['king|off|wild']['AA'],
   '2s as aces lifts aces above the default rules',
+);
+check(
+  ATC_BY_RULES['king|off|natural']['33'] < ATC_BY_RULES['king|off|wild']['33'],
+  '3s natural: a pair of threes stops being a wild pair',
 );
 
 for (const o of OPENS) {
