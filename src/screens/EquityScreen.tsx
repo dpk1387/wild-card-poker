@@ -75,10 +75,16 @@ export default function EquityScreen() {
       : rules.three === 'natural'
         ? ' 3s natural removes the third wild rank: 33 is an ordinary pair and only 2s and 5s lift the scale.'
         : '';
+  const fiveNatural = rules.five === 'natural';
+  const capNote = rules.quadsCap ? ', though the quads cap pulls the wild pairs back towards the field' : '';
   const atcNote =
     (rules.two === 'natural'
-      ? 'With 2s natural there is no free rank upgrade: aces lead, 55 is the one wild pair, and 22 is an ordinary pair.'
-      : `The wild ranks dominate this scale: every 2 and 5 starts near the top, and 22 is the strongest hand in the game${rules.quadsCap ? ', though the quads cap pulls the wild pairs back towards the field' : ' because a pair of wilds already makes quads or better'}.`) +
+      ? fiveNatural
+        ? 'With 2s and 5s natural there is no free rank at all: aces lead, and 22 and 55 are ordinary pairs.'
+        : 'With 2s natural there is no free rank upgrade: aces lead, 55 is the one wild pair, and 22 is an ordinary pair.'
+      : fiveNatural
+        ? `Only the 2s are wild here: every 2 starts near the top and 22 is the strongest hand in the game${capNote || ' because a pair of wild 2s already makes quads or better'}, while a 5 is just a 5 and 55 sits among the ordinary pairs.`
+        : `The wild ranks dominate this scale: every 2 and 5 starts near the top, and 22 is the strongest hand in the game${rules.quadsCap ? ', though the quads cap pulls the wild pairs back towards the field' : ' because a pair of wilds already makes quads or better'}.`) +
     threeNote +
     fourNote;
 
