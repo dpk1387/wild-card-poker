@@ -291,8 +291,8 @@ export default function ChartsScreen() {
       </div>
 
       <p className="text-[11px] leading-relaxed text-slate-500">
-        One model, four stack depths. Because nobody can bet after the flop here, an open shove only exists while the
-        stack is a few pots deep: at 200 and 100 it is not offered, and the chart is raise, flat-call or fold. At 50
+        One model, nine stack depths. Because nobody can bet after the flop here, an open shove only exists while the
+        stack is a few pots deep: at 75 and above it is not offered, and the chart is raise, flat-call or fold. At 50
         and 25 the shove takes over and the raise nearly disappears. These are not claims about your table — how often
         the players behind call moves the call column a lot; the ordering of hands barely moves at all.
       </p>
