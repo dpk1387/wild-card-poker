@@ -36,7 +36,7 @@ export default function EquityScreen() {
   /** Switches the chosen preset was not solved with. */
   const unmodelled = [
     ...presetGaps(rules, preset),
-    ...(['four', 'five'] as const).filter((k) => rules[k] !== DEFAULT_RULES[k]).map((k) => k),
+    ...(rules.five !== DEFAULT_RULES.five ? ['5s natural'] : []),
   ];
   const [vs, setVs] = useState<Vs>('atc');
   const [open, setOpen] = useState<Seat>('SB');
@@ -65,6 +65,12 @@ export default function EquityScreen() {
   const hoverEquity = hover ? eqOf(hover) : undefined;
 
   // The shape of the ATC grid moves with the wild-2 setting, so the note does too.
+  const fourNote =
+    rules.four === 'ace'
+      ? ' 4s can be aces, so aces are no longer capped by the 2s setting alone.'
+      : rules.four === 'natural'
+        ? ' 4s natural removes the bug: A4 no longer reaches a straight or flush it could not hold, and 44 is a plain pair.'
+        : '';
   const threeNote =
     rules.three === 'uncounted'
       ? ' A 3 that changes suit no longer counts as wild, so 33 sits with the ordinary pairs.'
@@ -75,7 +81,8 @@ export default function EquityScreen() {
     (rules.two === 'natural'
       ? 'With 2s natural there is no free rank upgrade: aces lead, 55 is the one wild pair, and 22 is an ordinary pair.'
       : `The wild ranks dominate this scale: every 2 and 5 starts near the top, and 22 is the strongest hand in the game${rules.quadsCap ? ', though the quads cap pulls the wild pairs back towards the field' : ' because a pair of wilds already makes quads or better'}.`) +
-    threeNote;
+    threeNote +
+    fourNote;
 
   const caption =
     vs === 'atc'

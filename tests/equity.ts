@@ -34,16 +34,18 @@ check(worstClass.endsWith('o') && !worstClass.startsWith('A'), `the worst hand i
 
 // One table per house-rule combination, so the Equity grid follows Settings.
 const PRESET_KEYS = [
-  'king|off|wild',
-  'king|on|wild',
-  'ace|off|wild',
-  'ace|on|wild',
-  'natural|off|wild',
-  'natural|on|wild',
-  'king|off|uncounted',
-  'king|off|natural',
+  'king|off|wild|four',
+  'king|on|wild|four',
+  'ace|off|wild|four',
+  'ace|on|wild|four',
+  'natural|off|wild|four',
+  'natural|on|wild|four',
+  'king|off|uncounted|four',
+  'king|off|natural|four',
+  'king|off|wild|ace',
+  'king|off|wild|natural',
 ];
-check(Object.keys(ATC_BY_RULES).length === 8, 'ATC ships eight rule presets');
+check(Object.keys(ATC_BY_RULES).length === 10, 'ATC ships ten rule presets');
 for (const key of PRESET_KEYS) {
   const t = ATC_BY_RULES[key];
   check(!!t && Object.keys(t).length === 169, `ATC ${key} has 169 classes`);
@@ -52,14 +54,14 @@ for (const key of PRESET_KEYS) {
   check(Object.values(t).every((v) => v > 0 && v < 100), `ATC ${key} equities are readable percents`);
   check(t['AKs'] > t['AKo'], `ATC ${key}: suited beats offsuit`);
 }
-check(ATC_BY_RULES['king|off|wild']['22'] > ATC_BY_RULES['king|off|wild']['AA'], 'default rules: a pair of wilds beats a pair of aces');
-check(ATC_BY_RULES['natural|off|wild']['22'] < ATC_BY_RULES['natural|off|wild']['AA'], '2s natural: aces beat a pair of twos');
+check(ATC_BY_RULES['king|off|wild|four']['22'] > ATC_BY_RULES['king|off|wild|four']['AA'], 'default rules: a pair of wilds beats a pair of aces');
+check(ATC_BY_RULES['natural|off|wild|four']['22'] < ATC_BY_RULES['natural|off|wild|four']['AA'], '2s natural: aces beat a pair of twos');
 check(
-  ATC_BY_RULES['ace|off|wild']['AA'] > ATC_BY_RULES['king|off|wild']['AA'],
+  ATC_BY_RULES['ace|off|wild|four']['AA'] > ATC_BY_RULES['king|off|wild|four']['AA'],
   '2s as aces lifts aces above the default rules',
 );
 check(
-  ATC_BY_RULES['king|off|natural']['33'] < ATC_BY_RULES['king|off|wild']['33'],
+  ATC_BY_RULES['king|off|natural|four']['33'] < ATC_BY_RULES['king|off|wild|four']['33'],
   '3s natural: a pair of threes stops being a wild pair',
 );
 

@@ -29,15 +29,13 @@ const RULE_LABEL: Record<string, string> = {
   'two:natural': '2s natural',
   'three:uncounted': '3s uncounted',
   'three:natural': '3s natural',
-  'four:ace': '4s can be aces',
-  'four:natural': '4s natural',
   'five:natural': '5s natural',
 };
 
 /** Switches in the current rule set that the chosen preset does not model. */
 function unsolvedSwitches(rules: GameRules, preset: Preset): string[] {
   const out = presetGaps(rules, preset);
-  (['four', 'five'] as const).forEach((k) => {
+  (['five'] as const).forEach((k) => {
     if (rules[k] === DEFAULT_RULES[k]) return;
     out.push(RULE_LABEL[`${k}:${rules[k]}`] ?? k);
   });

@@ -165,6 +165,7 @@ for (const two of ['king', 'ace', 'natural'] as const)
   for (const quadsCap of [false, true]) ruleSets.push({ ...DEFAULT_RULES, two, quadsCap });
 for (const three of ['uncounted', 'natural'] as const)
   ruleSets.push({ ...DEFAULT_RULES, three });
+for (const four of ['ace', 'natural'] as const) ruleSets.push({ ...DEFAULT_RULES, four });
 const presetLabels = new Set<string>();
 let presetOk = true;
 let presetWorst = 0;
@@ -191,7 +192,7 @@ for (const r of ruleSets) {
 }
 check(presetOk, 'every solved preset covers nine seats, nine depths, 169 classes');
 check(presetWorst < 0.002, `every preset mix sums to 1 (worst ${presetWorst.toFixed(5)})`);
-check(presetLabels.size === 8, 'the eight settings combinations map to eight distinct presets');
+check(presetLabels.size === 10, 'the ten settings combinations map to ten distinct presets');
 check(
   ruleSets.every((r) => presetGaps(r, presetFor(r)).length === 0),
   'every solved setting has no gap against its preset',
@@ -205,6 +206,16 @@ check(
   JSON.stringify(presetFor({ ...DEFAULT_RULES, three: 'natural' }).rfi.seats.UTG['100'].mix.AA) !==
     JSON.stringify(RANGES.seats.UTG['100'].mix.AA),
   'the 3s-natural preset is a different solve from the default',
+);
+check(
+  JSON.stringify(presetFor({ ...DEFAULT_RULES, four: 'ace' }).rfi.seats.SB['100'].mix.A5s) !==
+    JSON.stringify(RANGES.seats.SB['100'].mix.A5s),
+  'the 4s-as-aces preset is a different solve from the default',
+);
+check(
+  JSON.stringify(presetFor({ ...DEFAULT_RULES, four: 'natural' }).rfi.seats.SB['100'].mix.A4s) !==
+    JSON.stringify(RANGES.seats.SB['100'].mix.A4s),
+  'the 4s-natural preset is a different solve from the default',
 );
 const mixed = { ...DEFAULT_RULES, two: 'ace', three: 'natural' } as GameRules;
 check(presetFor(mixed).assumes.three === 'natural', 'a mixed setting falls back to the 3s solve');
