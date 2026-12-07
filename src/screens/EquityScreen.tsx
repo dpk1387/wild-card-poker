@@ -1,6 +1,6 @@
 import { use, useState } from 'react';
 import { ATC_COMBOS, ATC_TRIALS } from '../data/atc';
-import { labelForKey, presetLabel, resolvePreset, unsolved } from '../data/presetMeta';
+import { labelForKey, presetLabel, resolvePreset } from '../data/presetMeta';
 import { loadPreset } from '../data/presetLoad';
 import { OPENS, type Depth, type Seat } from '../data/ranges';
 import { useSettings } from '../settings';
@@ -36,8 +36,6 @@ export default function EquityScreen() {
   const presetName = label;
   const THREE_BET = preset.threeBet;
   const RANGES = preset.rfi;
-  /** Switches the preset set does not cover at all. */
-  const unmodelled = unsolved(rules);
   const [vs, setVs] = useState<Vs>('atc');
   const [open, setOpen] = useState<Seat>('SB');
   const [depth, setDepth] = useState<Depth>(100);
@@ -152,13 +150,6 @@ export default function EquityScreen() {
             <span className="text-amber-300/80">
               Your settings ({presetLabel(rules)}) have no solve of their own yet, so these numbers belong to the
               closest combination that does, {presetName}.
-            </span>
-          )}
-          {unmodelled.length > 0 && (
-            <span className="text-amber-300/80">
-              Your Settings also change{' '}
-              {unmodelled.length === 1 ? unmodelled[0] : `${unmodelled.slice(0, -1).join(', ')} and ${unmodelled[unmodelled.length - 1]}`}
-              ; only the wild 2s and the quads cap have their own numbers here.
             </span>
           )}
         </div>

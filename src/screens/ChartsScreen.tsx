@@ -1,6 +1,6 @@
 import { use, useMemo, useState } from 'react';
 import { OPENS, THREE_BET_CUT, type Cell, type Depth, type Open, type Seat } from '../data/ranges';
-import { labelForKey, presetLabel, resolvePreset, unsolved } from '../data/presetMeta';
+import { labelForKey, presetLabel, resolvePreset } from '../data/presetMeta';
 import { loadPreset } from '../data/presetLoad';
 import { useSettings } from '../settings';
 import { SEATS, combosOf, handName, pctOf } from '../data/hands';
@@ -51,7 +51,6 @@ export default function ChartsScreen() {
   const { key, exact } = resolvePreset(rules);
   const preset = use(loadPreset(key));
   const presetName = labelForKey(key);
-  const gaps = unsolved(rules);
   const RANGES = preset.rfi;
   const THREE_BET = preset.threeBet;
   const [depth, setDepth] = useState<Depth>(100);
@@ -179,13 +178,6 @@ export default function ChartsScreen() {
             <span className="text-amber-300/80">
               Your settings ({presetLabel(rules)}) have no solve of their own yet, so these grids belong to the
               closest combination that does, {presetName}.
-            </span>
-          )}
-          {gaps.length > 0 && (
-            <span className="text-amber-300/80">
-              Your Settings also change{' '}
-              {gaps.length === 1 ? gaps[0] : `${gaps.slice(0, -1).join(', ')} and ${gaps[gaps.length - 1]}`}
-              ; there is no separate solve for that, so these grids are the {presetName} equilibrium.
             </span>
           )}
         </div>

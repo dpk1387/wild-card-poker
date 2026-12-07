@@ -52,7 +52,7 @@ for (const key of SOLVED_KEYS) {
   else if (!Object.keys(t).every((k) => set.has(k))) atcOk = false;
   else if (!Object.values(t).every((v) => v > 0 && v < 100)) atcOk = false;
 }
-check(ALL_KEYS.length === 54, `fifty-four rule combinations (${ALL_KEYS.length})`);
+check(ALL_KEYS.length === 108, `108 rule combinations (${ALL_KEYS.length})`);
 check(atcOk, 'every combination ships its own 169-class ATC table');
 
 const ace = load('ace_wild_four_flat').atc;

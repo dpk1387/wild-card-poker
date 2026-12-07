@@ -1,22 +1,37 @@
 import { DEFAULT_RULES, type FourMode, type GameRules, type ThreeMode, type TwoMode } from '../engine/rules';
 
 // Every combination of the switches the solver models is solved on its own:
-// what a 2 may stand for, what a 3 or a 4 is worth, and the quads cap.
-// Three ways for each wild rank and two for the cap make 54 presets.
-// The 5s switch is not part of the solve; the tabs say so when it changes.
+// what a 2 may stand for, what a 3, 4 or 5 is worth, and the quads cap.
+// Three ways for each wild rank and two for the cap make 108 presets.
+// A 5s solve is named with a trailing `_5nat`; the other keys keep the name
+// they had before the 5s dimension existed.
 
 export const TWOS: TwoMode[] = ['king', 'ace', 'natural'];
 export const THREES: ThreeMode[] = ['wild', 'uncounted', 'natural'];
 export const FOURS: FourMode[] = ['four', 'ace', 'natural'];
+export const FIVES: Fives[] = ['wild', 'natural'];
 export const CAPS = [false, true];
+
+export type Fives = 'wild' | 'natural';
+
+function baseKey(two: string, three: string, four: string, cap: boolean): string {
+  return `${two}_${three}_${four}_${cap ? 'cap' : 'flat'}`;
+}
 
 /** File name of the solved preset for these rules. */
 export function presetKey(rules: GameRules): string {
-  return `${rules.two}_${rules.three}_${rules.four}_${rules.quadsCap ? 'cap' : 'flat'}`;
+  const base = baseKey(rules.two, rules.three, rules.four, rules.quadsCap);
+  return (rules.five as Fives) === 'natural' ? `${base}_5nat` : base;
 }
 
 export const ALL_KEYS: string[] = TWOS.flatMap((two) =>
-  THREES.flatMap((three) => FOURS.flatMap((four) => CAPS.map((cap) => `${two}_${three}_${four}_${cap ? 'cap' : 'flat'}`))),
+  THREES.flatMap((three) =>
+    FOURS.flatMap((four) =>
+      CAPS.flatMap((cap) =>
+        FIVES.map((five) => (five === 'natural' ? `${baseKey(two, three, four, cap)}_5nat` : baseKey(two, three, four, cap))),
+      ),
+    ),
+  ),
 );
 
 const TWO_LABEL: Record<TwoMode, string | null> = { king: null, ace: '2s can be aces', natural: '2s natural' };
@@ -26,10 +41,11 @@ const THREE_LABEL: Record<ThreeMode, string | null> = {
   natural: '3s natural',
 };
 const FOUR_LABEL: Record<FourMode, string | null> = { four: null, ace: '4s can be aces', natural: '4s natural' };
+const FIVE_LABEL: Record<Fives, string | null> = { wild: null, natural: '5s natural' };
 
 /** What the solve for these rules was run with, for the note under the title. */
 export function presetLabel(rules: GameRules): string {
-  const parts = [TWO_LABEL[rules.two], THREE_LABEL[rules.three], FOUR_LABEL[rules.four]].filter(
+  const parts = [TWO_LABEL[rules.two], THREE_LABEL[rules.three], FOUR_LABEL[rules.four], FIVE_LABEL[rules.five as Fives]].filter(
     (x): x is string => !!x,
   );
   if (rules.quadsCap) parts.push('the quads cap on');
@@ -59,12 +75,13 @@ export const SOLVED: string[] = [
 export const SOLVED_KEYS: string[] = ALL_KEYS.filter((k) => SOLVED.includes(k));
 
 function rulesOfKey(key: string): GameRules {
-  const [two, three, four, cap] = key.split('_');
+  const [two, three, four, cap, five] = key.split('_');
   return {
     ...DEFAULT_RULES,
     two: two as TwoMode,
     three: three as ThreeMode,
     four: four as FourMode,
+    five: (five === '5nat' ? 'natural' : 'wild') as GameRules['five'],
     quadsCap: cap === 'cap',
   };
 }
@@ -73,29 +90,26 @@ export function labelForKey(key: string): string {
   return presetLabel(rulesOfKey(key));
 }
 
-// The 2s rule moves hands the most, then the 4, then the 3, then the cap.
-const WEIGHT = [3, 2, 2, 1];
+// The 2s rule moves hands the most, then the 3, 4 and 5, then the cap.
+const WEIGHT = [3, 2, 2, 2, 1];
 
 /** The solved preset closest to these rules, and whether it matches exactly. */
 export function resolvePreset(rules: GameRules): { key: string; exact: boolean } {
   const key = presetKey(rules);
   if (SOLVED_KEYS.includes(key)) return { key, exact: true };
-  const want = key.split('_');
+  const want = key.endsWith('_5nat') ? key.slice(0, -5).split('_') : key.split('_');
+  if (key.endsWith('_5nat')) want.push('5nat');
   let best = SOLVED_KEYS[0];
   let bestCost = Infinity;
   for (const cand of SOLVED_KEYS) {
-    const have = cand.split('_');
+    const have = cand.endsWith('_5nat') ? cand.slice(0, -5).split('_') : cand.split('_');
+    if (cand.endsWith('_5nat')) have.push('5nat');
     let cost = 0;
-    for (let i = 0; i < 4; i++) if (have[i] !== want[i]) cost += WEIGHT[i];
+    for (let i = 0; i < 5; i++) if ((have[i] ?? '') !== (want[i] ?? '')) cost += WEIGHT[i];
     if (cost < bestCost) {
       bestCost = cost;
       best = cand;
     }
   }
   return { key: best, exact: false };
-}
-
-/** Switches the preset set does not cover at all (the 5s rule). */
-export function unsolved(rules: GameRules): string[] {
-  return rules.five !== DEFAULT_RULES.five ? ['5s natural'] : [];
 }

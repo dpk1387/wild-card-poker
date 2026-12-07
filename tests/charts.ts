@@ -199,7 +199,7 @@ for (const key of SOLVED_KEYS) {
   }
   if (Object.keys(p.atc).length !== 169) allOk = false;
 }
-check(ALL_KEYS.length === 54, `fifty-four settings combinations (${ALL_KEYS.length})`);
+check(ALL_KEYS.length === 108, `108 settings combinations (${ALL_KEYS.length})`);
 check(SOLVED_KEYS.length > 0, `solved combinations on disk (${SOLVED_KEYS.length})`);
 check(allOk, 'every combination covers nine seats, nine depths, 169 classes and nine 3-bet columns');
 
@@ -207,7 +207,8 @@ const ruleSets: GameRules[] = [];
 for (const two of ['king', 'ace', 'natural'] as const)
   for (const three of ['wild', 'uncounted', 'natural'] as const)
     for (const four of ['four', 'ace', 'natural'] as const)
-      for (const quadsCap of [false, true]) ruleSets.push({ ...DEFAULT_RULES, two, three, four, quadsCap });
+      for (const quadsCap of [false, true])
+        for (const five of ['wild', 'natural'] as const) ruleSets.push({ ...DEFAULT_RULES, two, three, four, five, quadsCap });
 let keysMatch = true;
 for (const r of ruleSets) {
   labels.add(presetLabel(r));
@@ -216,9 +217,9 @@ for (const r of ruleSets) {
   if (load(key).rfi.seats.UTG['100'].mix.AA === undefined) keysMatch = false;
 }
 check(keysMatch, 'every solved rule set names a solve file that holds its grids');
-check(resolvePreset({ ...DEFAULT_RULES, two: 'ace', three: 'natural', four: 'natural', quadsCap: true }).exact === false,
+check(resolvePreset({ ...DEFAULT_RULES, two: 'ace', three: 'natural', four: 'natural', quadsCap: true, five: 'natural' }).exact === false,
   'an unsolved combination falls back instead of asking for a missing file');
-check(labels.size === 54, 'the fifty-four combinations have fifty-four distinct labels');
+check(labels.size === 108, 'the 108 combinations have 108 distinct labels');
 
 check(
   JSON.stringify(load('ace_wild_four_flat').rfi.seats.UTG['100'].mix.AA) !==
