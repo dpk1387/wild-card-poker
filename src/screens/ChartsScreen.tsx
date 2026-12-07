@@ -9,6 +9,7 @@ import {
   type Seat,
 } from '../data/ranges';
 import { THREE_BET_CUT } from '../data/ranges';
+import { SEATS, combosOf, handName, pctOf } from '../data/hands';
 import { Segmented, cx } from '../components/ui';
 
 /** Index into a Cell, in the order the charts print the actions. */
@@ -26,19 +27,7 @@ const SWATCH: Record<Action | 'out', string> = {
   out: '#1C1E22',
 };
 
-const RANKS = ['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2'];
-const SEATS: Seat[] = ['SB', 'BB', 'UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN'];
 const ACTIONS: Action[] = ['jam', 'raise', 'call', 'fold'];
-
-function handName(i: number, j: number): string {
-  if (i === j) return RANKS[i] + RANKS[j];
-  return j > i ? `${RANKS[i]}${RANKS[j]}s` : `${RANKS[j]}${RANKS[i]}o`;
-}
-
-function combosOf(name: string): number {
-  if (name.length === 2) return 6;
-  return name.endsWith('s') ? 4 : 12;
-}
 
 /** The action with the highest EV; folding is 0 and a ban is a huge negative. */
 function decide(cell: Cell): { action: Action; ev: number } {
@@ -56,12 +45,7 @@ const BANNED = -1e6;
 /** The jam slot in a 3-bet cell: the model has no 4-bet to price, so it is never offered. */
 const BANNED3 = -1e9;
 const fmt = (v: number) => (v < BANNED ? '\u2014' : v.toFixed(2));
-/** A share of 1 printed as a percent: one decimal, but no terminating ".0". */
-const pctOf = (frac: number) => `${+((100 * frac).toFixed(1))}%`;
 const pct1 = (v: number) => pctOf(v);
-
-/** The grid prints the ten as "10"; anywhere a card is named it stays "T". */
-const cellName = (name: string) => name.replace(/T/g, '10');
 
 type Mode = 'pure' | 'mixed';
 type Kind = 'rfi' | '3bet';
@@ -330,7 +314,7 @@ export default function ChartsScreen() {
                       textShadow: '0 1px 1px rgba(0,0,0,0.35)',
                     }}
                   >
-                    {cellName(name)}
+                    {name}
                   </div>
                 );
               }),

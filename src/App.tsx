@@ -5,6 +5,7 @@ import ShowdownScreen from './screens/ShowdownScreen';
 import OddsScreen from './screens/OddsScreen';
 import RulesScreen from './screens/RulesScreen';
 import ChartsScreen from './screens/ChartsScreen';
+import EquityScreen from './screens/EquityScreen';
 import { CardFace } from './components/CardView';
 import { makeCard } from './engine/cards';
 import { Segmented, cx } from './components/ui';
@@ -21,6 +22,7 @@ const TABS = [
   { id: 'showdown', label: 'Showdown', el: <ShowdownScreen /> },
   { id: 'odds', label: 'Odds', el: <OddsScreen /> },
   { id: 'charts', label: 'Charts', el: <ChartsScreen /> },
+  { id: 'equity', label: 'Equity', el: <EquityScreen /> },
   { id: 'rules', label: 'Rules', el: <RulesScreen /> },
 ] as const;
 

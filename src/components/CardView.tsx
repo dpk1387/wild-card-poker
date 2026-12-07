@@ -4,6 +4,9 @@ import { cx } from './ui';
 
 export type CardSize = 'xs' | 'sm' | 'md' | 'lg';
 
+/** On a card face the ten is printed "10"; anywhere else it is written "T". */
+const faceRank = (rank: number) => (rank === 10 ? '10' : RANK_CHARS[rank - 2]);
+
 const SIZES: Record<CardSize, { box: string; corner: string; pip: string; ribbon: string }> = {
   xs: { box: 'h-8 w-6 rounded-[3px]', corner: 'text-[9px]', pip: 'text-[10px]', ribbon: 'text-[7px] px-0.5' },
   sm: { box: 'h-11 w-8 rounded-[4px]', corner: 'text-[11px]', pip: 'text-sm', ribbon: 'text-[8px] px-0.5' },
@@ -57,11 +60,11 @@ export function CardFace({
         className,
       )}
     >
-      <span className={cx('tnum absolute left-[3px] top-[2px] font-bold', s.corner)}>{RANK_CHARS[rank - 2]}</span>
+      <span className={cx('tnum absolute left-[3px] top-[2px] font-bold', s.corner)}>{faceRank(rank)}</span>
       <span className={cx('suit-glyph', s.pip)}>{SUIT_GLYPHS[suit]}</span>
       {printed !== undefined && printed !== null && (
         <span className={cx('tnum absolute -bottom-[7px] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-amber-400 font-bold text-slate-900 shadow', s.ribbon)}>
-          was {RANK_CHARS[rankOf(printed) - 2]}
+          was {faceRank(rankOf(printed))}
           <span className="suit-glyph">{SUIT_GLYPHS[suitOf(printed)]}</span>
         </span>
       )}
