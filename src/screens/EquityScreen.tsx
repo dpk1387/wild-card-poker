@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { use, useState } from 'react';
 import { ATC_COMBOS, ATC_TRIALS } from '../data/atc';
-import { atcFor, presetFor, presetGaps } from '../data/solvedRanges';
+import { labelForKey, presetLabel, resolvePreset, unsolved } from '../data/presetMeta';
+import { loadPreset } from '../data/presetLoad';
 import { OPENS, type Depth, type Seat } from '../data/ranges';
-import { DEFAULT_RULES } from '../engine/rules';
 import { useSettings } from '../settings';
 import { RANKS, SEATS, combosOf, handName, pctOf } from '../data/hands';
 import { Panel, Segmented, cx } from '../components/ui';
@@ -29,15 +29,14 @@ const GRID = RANKS.map((_, i) => RANKS.map((__, j) => handName(i, j)));
 
 export default function EquityScreen() {
   const { rules } = useSettings();
-  const preset = presetFor(rules);
-  const atc = atcFor(rules);
+  const { key, exact } = resolvePreset(rules);
+  const preset = use(loadPreset(key));
+  const atc = preset.atc;
+  const label = labelForKey(key);
   const THREE_BET = preset.threeBet;
   const RANGES = preset.rfi;
-  /** Switches the chosen preset was not solved with. */
-  const unmodelled = [
-    ...presetGaps(rules, preset),
-    ...(rules.five !== DEFAULT_RULES.five ? ['5s natural'] : []),
-  ];
+  /** Switches the preset set does not cover at all. */
+  const unmodelled = unsolved(rules);
   const [vs, setVs] = useState<Vs>('atc');
   const [open, setOpen] = useState<Seat>('SB');
   const [depth, setDepth] = useState<Depth>(100);
@@ -145,8 +144,15 @@ export default function EquityScreen() {
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
           <span className="rounded bg-[#242a31] px-2 py-0.5 font-medium text-slate-300">
-            Solved with {preset.label}
+            {exact ? 'Solved with ' : 'Showing '}
+            {label}
           </span>
+          {!exact && (
+            <span className="text-amber-300/80">
+              {presetLabel(rules).replace(/^the default rules$/, 'your rules')} has no solve of its own yet, so these
+              numbers are the closest combination that does.
+            </span>
+          )}
           {unmodelled.length > 0 && (
             <span className="text-amber-300/80">
               Your Settings also change{' '}

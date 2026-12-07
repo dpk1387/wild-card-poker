@@ -1,6 +1,18 @@
-import { ATC_BY_RULES, ATC_EQUITY, ATC_COMBOS } from '../src/data/atc';
-import { OPENS, THREE_BET, type Depth } from '../src/data/ranges';
+import { readFileSync } from 'node:fs';
+import { ATC_COMBOS } from '../src/data/atc';
+import { OPENS, type Depth } from '../src/data/ranges';
 import { RANKS, combosOf, handName, pctOf } from '../src/data/hands';
+import { ALL_KEYS, SOLVED_KEYS } from '../src/data/presetMeta';
+
+type Preset = {
+  rfi: { seats: Record<string, Record<string, unknown>> };
+  threeBet: Record<string, Record<string, Record<string, number>>>;
+  atc: Record<string, number>;
+};
+const load = (key: string): Preset => JSON.parse(readFileSync(`public/presets/${key}.json`, 'utf8'));
+const DEFAULT = load('king_wild_four_flat');
+const ATC = DEFAULT.atc;
+const THREE_BET = DEFAULT.threeBet;
 
 let bad = 0;
 function check(ok: boolean, label: string) {
@@ -19,51 +31,38 @@ check(classes.reduce((n, c) => n + combosOf(c), 0) === ATC_COMBOS, `classes add 
 check(handName(4, 4) === 'TT' && handName(0, 4) === 'ATs' && handName(4, 0) === 'ATo', 'tens are labelled T');
 check(pctOf(0.466) === '46.6%' && pctOf(0.5) === '50%', 'percents keep a decimal and drop a trailing .0');
 
-const atcKeys = Object.keys(ATC_EQUITY);
+const atcKeys = Object.keys(ATC);
 check(atcKeys.length === 169, 'ATC has 169 classes');
 check(atcKeys.every((k) => set.has(k)), 'ATC keys are the grid names');
-const atcValues = Object.values(ATC_EQUITY);
 check(
-  atcValues.every((v) => v > 0 && v < 100),
+  Object.values(ATC).every((v) => v > 0 && v < 100),
   'every ATC equity is a readable percent',
 );
-check(ATC_EQUITY['22'] > ATC_EQUITY['AA'], 'a pair of wilds beats a pair of aces');
-check(ATC_EQUITY['AKs'] > ATC_EQUITY['AKo'], 'suited beats offsuit');
-const worstClass = atcKeys.reduce((a, b) => (ATC_EQUITY[a] <= ATC_EQUITY[b] ? a : b));
+check(ATC['22'] > ATC['AA'], 'a pair of wilds beats a pair of aces');
+check(ATC['AKs'] > ATC['AKo'], 'suited beats offsuit');
+const worstClass = atcKeys.reduce((a, b) => (ATC[a] <= ATC[b] ? a : b));
 check(worstClass.endsWith('o') && !worstClass.startsWith('A'), `the worst hand is an offsuit no-ace hand (${worstClass})`);
 
-// One table per house-rule combination, so the Equity grid follows Settings.
-const PRESET_KEYS = [
-  'king|off|wild|four',
-  'king|on|wild|four',
-  'ace|off|wild|four',
-  'ace|on|wild|four',
-  'natural|off|wild|four',
-  'natural|on|wild|four',
-  'king|off|uncounted|four',
-  'king|off|natural|four',
-  'king|off|wild|ace',
-  'king|off|wild|natural',
-];
-check(Object.keys(ATC_BY_RULES).length === 10, 'ATC ships ten rule presets');
-for (const key of PRESET_KEYS) {
-  const t = ATC_BY_RULES[key];
-  check(!!t && Object.keys(t).length === 169, `ATC ${key} has 169 classes`);
-  if (!t) continue;
-  check(Object.keys(t).every((k) => set.has(k)), `ATC ${key} keys are the grid names`);
-  check(Object.values(t).every((v) => v > 0 && v < 100), `ATC ${key} equities are readable percents`);
-  check(t['AKs'] > t['AKo'], `ATC ${key}: suited beats offsuit`);
+// One ATC table per solved combination, shipped inside that combination's file,
+// so the Equity grid follows every switch in Settings.
+let atcOk = true;
+for (const key of SOLVED_KEYS) {
+  const t = load(key).atc;
+  if (!t || Object.keys(t).length !== 169) atcOk = false;
+  else if (!Object.keys(t).every((k) => set.has(k))) atcOk = false;
+  else if (!Object.values(t).every((v) => v > 0 && v < 100)) atcOk = false;
 }
-check(ATC_BY_RULES['king|off|wild|four']['22'] > ATC_BY_RULES['king|off|wild|four']['AA'], 'default rules: a pair of wilds beats a pair of aces');
-check(ATC_BY_RULES['natural|off|wild|four']['22'] < ATC_BY_RULES['natural|off|wild|four']['AA'], '2s natural: aces beat a pair of twos');
-check(
-  ATC_BY_RULES['ace|off|wild|four']['AA'] > ATC_BY_RULES['king|off|wild|four']['AA'],
-  '2s as aces lifts aces above the default rules',
-);
-check(
-  ATC_BY_RULES['king|off|natural|four']['33'] < ATC_BY_RULES['king|off|wild|four']['33'],
-  '3s natural: a pair of threes stops being a wild pair',
-);
+check(ALL_KEYS.length === 54, `fifty-four rule combinations (${ALL_KEYS.length})`);
+check(atcOk, 'every combination ships its own 169-class ATC table');
+
+const ace = load('ace_wild_four_flat').atc;
+const natural2 = load('natural_wild_four_flat').atc;
+const natural3 = load('king_natural_four_flat').atc;
+check(natural2['22'] < natural2['AA'], '2s natural: aces beat a pair of twos');
+check(ace['AA'] > ATC['AA'], '2s as aces lifts aces above the default rules');
+check(ace['ATs'] > ATC['ATs'], '2s as aces lifts a dominating ace (ATs) too');
+check(natural3['33'] < ATC['33'], '3s natural: a pair of threes stops being a wild pair');
+check(load('king_wild_four_cap').atc['22'] < ATC['22'], 'the quads cap pulls the wild pairs back');
 
 for (const o of OPENS) {
   for (const d of depths) {

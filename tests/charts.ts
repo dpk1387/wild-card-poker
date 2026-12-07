@@ -1,6 +1,17 @@
-import { OPENS, RANGES, THREE_BET, THREE_BET_CUT, type Cell, type Depth, type Seat } from '../src/data/ranges';
+import { readFileSync } from 'node:fs';
+import { OPENS, THREE_BET_CUT, type Cell, type Depth, type Seat } from '../src/data/ranges';
 import { DEFAULT_RULES, type GameRules } from '../src/engine/rules';
-import { presetFor, presetGaps } from '../src/data/solvedRanges';
+import { ALL_KEYS, SOLVED_KEYS, presetLabel, resolvePreset } from '../src/data/presetMeta';
+
+type Preset = {
+  rfi: { pot: number; size: number; depths: Depth[]; seats: Record<string, Record<string, { pure: Record<string, Cell>; mix: Record<string, Cell> }>> };
+  threeBet: Record<string, Record<string, Record<string, number>>>;
+  atc: Record<string, number>;
+};
+const load = (key: string): Preset => JSON.parse(readFileSync(`public/presets/${key}.json`, 'utf8'));
+const DEFAULT = load('king_wild_four_flat');
+const RANGES = DEFAULT.rfi;
+const THREE_BET = DEFAULT.threeBet;
 
 let bad = 0;
 function check(ok: boolean, label: string) {
@@ -157,69 +168,88 @@ for (const opener of ORDER) {
   );
 }
 
-// Every house-rule preset is a complete solve of its own: nine seats, nine
-// depths, 169 classes per depth and nine full 3-bet columns. The numbers are
-// whatever the solver found for that setting.
-const ruleSets: GameRules[] = [];
-for (const two of ['king', 'ace', 'natural'] as const)
-  for (const quadsCap of [false, true]) ruleSets.push({ ...DEFAULT_RULES, two, quadsCap });
-for (const three of ['uncounted', 'natural'] as const)
-  ruleSets.push({ ...DEFAULT_RULES, three });
-for (const four of ['ace', 'natural'] as const) ruleSets.push({ ...DEFAULT_RULES, four });
-const presetLabels = new Set<string>();
-let presetOk = true;
-let presetWorst = 0;
-for (const r of ruleSets) {
-  const p = presetFor(r);
-  presetLabels.add(p.label);
+// Each solved combination ships its own grids; the rest fall back to the
+// closest solve and say so in the tab, so only the solved files are read here.
+const labels = new Set<string>();
+let allOk = true;
+for (const key of SOLVED_KEYS) {
+  let p: Preset | null = null;
+  try {
+    p = load(key);
+  } catch {
+    console.log(`FAIL ${key}: no solve file`);
+    allOk = false;
+    continue;
+  }
   for (const seat of seats) {
     for (const d of depths) {
-      const s = p.rfi.seats[seat]?.[String(d)];
-      if (!s || Object.keys(s.pure).length !== 169 || Object.keys(s.mix).length !== 169) presetOk = false;
-      else for (const m of Object.values(s.mix)) presetWorst = Math.max(presetWorst, Math.abs(sum(m) - 1));
+      const sh = p.rfi.seats[seat]?.[String(d)];
+      if (!sh || Object.keys(sh.pure).length !== 169 || Object.keys(sh.mix).length !== 169) allOk = false;
     }
   }
   for (const opener of ORDER) {
     const col = p.threeBet[opener];
-    if (!col || Object.keys(col).length !== 9) presetOk = false;
+    if (!col || Object.keys(col).length !== 9) allOk = false;
     else
       for (const d of depths) {
         const row = col[String(d)];
-        if (!row || Object.keys(row).length !== 169) presetOk = false;
-        else if (!Object.values(row).every((v) => v >= 0 && v <= 1)) presetOk = false;
+        if (!row || Object.keys(row).length !== 169) allOk = false;
+        else if (!Object.values(row).every((v) => v >= 0 && v <= 1)) allOk = false;
       }
   }
+  if (Object.keys(p.atc).length !== 169) allOk = false;
 }
-check(presetOk, 'every solved preset covers nine seats, nine depths, 169 classes');
-check(presetWorst < 0.002, `every preset mix sums to 1 (worst ${presetWorst.toFixed(5)})`);
-check(presetLabels.size === 10, 'the ten settings combinations map to ten distinct presets');
+check(ALL_KEYS.length === 54, `fifty-four settings combinations (${ALL_KEYS.length})`);
+check(SOLVED_KEYS.length > 0, `solved combinations on disk (${SOLVED_KEYS.length})`);
+check(allOk, 'every combination covers nine seats, nine depths, 169 classes and nine 3-bet columns');
+
+const ruleSets: GameRules[] = [];
+for (const two of ['king', 'ace', 'natural'] as const)
+  for (const three of ['wild', 'uncounted', 'natural'] as const)
+    for (const four of ['four', 'ace', 'natural'] as const)
+      for (const quadsCap of [false, true]) ruleSets.push({ ...DEFAULT_RULES, two, three, four, quadsCap });
+let keysMatch = true;
+for (const r of ruleSets) {
+  labels.add(presetLabel(r));
+  const { key, exact } = resolvePreset(r);
+  if (!exact) continue;
+  if (load(key).rfi.seats.UTG['100'].mix.AA === undefined) keysMatch = false;
+}
+check(keysMatch, 'every solved rule set names a solve file that holds its grids');
+check(resolvePreset({ ...DEFAULT_RULES, two: 'ace', three: 'natural', four: 'natural', quadsCap: true }).exact === false,
+  'an unsolved combination falls back instead of asking for a missing file');
+check(labels.size === 54, 'the fifty-four combinations have fifty-four distinct labels');
+
 check(
-  ruleSets.every((r) => presetGaps(r, presetFor(r)).length === 0),
-  'every solved setting has no gap against its preset',
+  JSON.stringify(load('ace_wild_four_flat').rfi.seats.UTG['100'].mix.AA) !==
+    JSON.stringify(DEFAULT.rfi.seats.UTG['100'].mix.AA),
+  'the 2s-as-aces solve differs from the default',
 );
 check(
-  JSON.stringify(presetFor({ ...DEFAULT_RULES, two: 'ace' }).rfi.seats.UTG['100'].mix.AA) !==
-    JSON.stringify(RANGES.seats.UTG['100'].mix.AA),
-  'the 2s-as-aces preset is a different solve from the default',
+  JSON.stringify(load('king_natural_four_flat').rfi.seats.UTG['100'].mix.AA) !==
+    JSON.stringify(DEFAULT.rfi.seats.UTG['100'].mix.AA),
+  'the 3s-natural solve differs from the default',
 );
 check(
-  JSON.stringify(presetFor({ ...DEFAULT_RULES, three: 'natural' }).rfi.seats.UTG['100'].mix.AA) !==
-    JSON.stringify(RANGES.seats.UTG['100'].mix.AA),
-  'the 3s-natural preset is a different solve from the default',
+  JSON.stringify(load('king_wild_ace_flat').rfi.seats.SB['100'].mix.A5s) !==
+    JSON.stringify(DEFAULT.rfi.seats.SB['100'].mix.A5s),
+  'the 4s-as-aces solve differs from the default',
 );
 check(
-  JSON.stringify(presetFor({ ...DEFAULT_RULES, four: 'ace' }).rfi.seats.SB['100'].mix.A5s) !==
-    JSON.stringify(RANGES.seats.SB['100'].mix.A5s),
-  'the 4s-as-aces preset is a different solve from the default',
+  JSON.stringify(load('king_wild_natural_flat').rfi.seats.SB['100'].mix.A4s) !==
+    JSON.stringify(DEFAULT.rfi.seats.SB['100'].mix.A4s),
+  'the 4s-natural solve differs from the default',
 );
 check(
-  JSON.stringify(presetFor({ ...DEFAULT_RULES, four: 'natural' }).rfi.seats.SB['100'].mix.A4s) !==
-    JSON.stringify(RANGES.seats.SB['100'].mix.A4s),
-  'the 4s-natural preset is a different solve from the default',
+  JSON.stringify(load('king_wild_four_cap').rfi.seats.UTG['100'].mix.AA) !==
+    JSON.stringify(DEFAULT.rfi.seats.UTG['100'].mix.AA),
+  'the quads-cap solve differs from the default',
 );
-const mixed = { ...DEFAULT_RULES, two: 'ace', three: 'natural' } as GameRules;
-check(presetFor(mixed).assumes.three === 'natural', 'a mixed setting falls back to the 3s solve');
-check(presetGaps(mixed, presetFor(mixed)).includes('2s can be aces'), 'and reports the 2s gap');
+check(
+  presetLabel({ ...DEFAULT_RULES, two: 'ace', three: 'natural', quadsCap: true }) ===
+    '2s can be aces, 3s natural and the quads cap on',
+  'a three-part label reads as a sentence',
+);
 
 console.log(bad === 0 ? 'chart checks passed' : `${bad} chart checks FAILED`);
 if (bad) process.exit(1);

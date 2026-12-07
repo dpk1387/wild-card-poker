@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { use, useMemo, useState } from 'react';
 import { OPENS, THREE_BET_CUT, type Cell, type Depth, type Open, type Seat } from '../data/ranges';
-import { presetFor, presetGaps, type Preset } from '../data/solvedRanges';
-import { DEFAULT_RULES, type GameRules } from '../engine/rules';
+import { labelForKey, presetLabel, resolvePreset, unsolved } from '../data/presetMeta';
+import { loadPreset } from '../data/presetLoad';
 import { useSettings } from '../settings';
 import { SEATS, combosOf, handName, pctOf } from '../data/hands';
 import { Segmented, cx } from '../components/ui';
@@ -22,25 +22,6 @@ const SWATCH: Record<Action | 'out', string> = {
 };
 
 const ACTIONS: Action[] = ['jam', 'raise', 'call', 'fold'];
-
-/** How the Settings panel names each switch, for the "solved with" note. */
-const RULE_LABEL: Record<string, string> = {
-  'two:ace': '2s can be aces',
-  'two:natural': '2s natural',
-  'three:uncounted': '3s uncounted',
-  'three:natural': '3s natural',
-  'five:natural': '5s natural',
-};
-
-/** Switches in the current rule set that the chosen preset does not model. */
-function unsolvedSwitches(rules: GameRules, preset: Preset): string[] {
-  const out = presetGaps(rules, preset);
-  (['five'] as const).forEach((k) => {
-    if (rules[k] === DEFAULT_RULES[k]) return;
-    out.push(RULE_LABEL[`${k}:${rules[k]}`] ?? k);
-  });
-  return out;
-}
 
 /** The action with the highest EV; folding is 0 and a ban is a huge negative. */
 function decide(cell: Cell): { action: Action; ev: number } {
@@ -65,12 +46,14 @@ type Kind = 'rfi' | '3bet';
 
 export default function ChartsScreen() {
   const { rules } = useSettings();
-  // A solved preset exists for each wild-2 / quads-cap setting; any other
-  // switch reads the default solve, and the note under the title says so.
-  const preset = presetFor(rules);
+  // Every 2s/3s/4s/quads-cap combination has its own solve; it is fetched the
+  // first time the tab shows it.
+  const { key, exact } = resolvePreset(rules);
+  const preset = use(loadPreset(key));
+  const presetName = labelForKey(key);
+  const gaps = unsolved(rules);
   const RANGES = preset.rfi;
   const THREE_BET = preset.threeBet;
-  const unsolved = unsolvedSwitches(rules, preset);
   const [depth, setDepth] = useState<Depth>(100);
   const [seat, setSeat] = useState<Seat>('UTG');
   const [mode, setMode] = useState<Mode>('mixed');
@@ -189,13 +172,20 @@ export default function ChartsScreen() {
         </div>
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
           <span className="rounded bg-[#242a31] px-2 py-0.5 font-medium text-slate-300">
-            Solved with {preset.label}
+            {exact ? 'Solved with ' : 'Showing '}
+            {presetName}
           </span>
-          {unsolved.length > 0 && (
+          {!exact && (
+            <span className="text-amber-300/80">
+              {presetLabel(rules).replace(/^the default rules$/, 'your rules')} has no solve of its own yet, so these
+              grids are the closest combination that does.
+            </span>
+          )}
+          {gaps.length > 0 && (
             <span className="text-amber-300/80">
               Your Settings also change{' '}
-              {unsolved.length === 1 ? unsolved[0] : `${unsolved.slice(0, -1).join(', ')} and ${unsolved[unsolved.length - 1]}`}
-              ; there is no separate solve for that, so these grids are the {preset.label} equilibrium.
+              {gaps.length === 1 ? gaps[0] : `${gaps.slice(0, -1).join(', ')} and ${gaps[gaps.length - 1]}`}
+              ; there is no separate solve for that, so these grids are the {presetName} equilibrium.
             </span>
           )}
         </div>
