@@ -33,6 +33,7 @@ export default function EquityScreen() {
   const preset = use(loadPreset(key));
   const atc = preset.atc;
   const label = labelForKey(key);
+  const presetName = label;
   const THREE_BET = preset.threeBet;
   const RANGES = preset.rfi;
   /** Switches the preset set does not cover at all. */
@@ -149,8 +150,8 @@ export default function EquityScreen() {
           </span>
           {!exact && (
             <span className="text-amber-300/80">
-              {presetLabel(rules).replace(/^the default rules$/, 'your rules')} has no solve of its own yet, so these
-              numbers are the closest combination that does.
+              Your settings ({presetLabel(rules)}) have no solve of their own yet, so these numbers belong to the
+              closest combination that does, {presetName}.
             </span>
           )}
           {unmodelled.length > 0 && (

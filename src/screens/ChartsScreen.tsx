@@ -177,8 +177,8 @@ export default function ChartsScreen() {
           </span>
           {!exact && (
             <span className="text-amber-300/80">
-              {presetLabel(rules).replace(/^the default rules$/, 'your rules')} has no solve of its own yet, so these
-              grids are the closest combination that does.
+              Your settings ({presetLabel(rules)}) have no solve of their own yet, so these grids belong to the
+              closest combination that does, {presetName}.
             </span>
           )}
           {gaps.length > 0 && (
