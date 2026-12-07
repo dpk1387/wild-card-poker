@@ -1,4 +1,4 @@
-import { RANGES, type Cell, type Depth, type Seat } from '../src/data/ranges';
+import { OPENS, RANGES, THREE_BET, THREE_BET_CUT, type Cell, type Depth, type Seat } from '../src/data/ranges';
 
 let bad = 0;
 function check(ok: boolean, label: string) {
@@ -8,7 +8,7 @@ function check(ok: boolean, label: string) {
   } else console.log(`ok ${label}`);
 }
 
-const seats: Seat[] = ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+const seats: Seat[] = ['SB', 'BB', 'UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN'];
 const depths: Depth[] = [250, 200, 175, 150, 125, 100, 75, 50, 25];
 /** Cell order, the order every chart prints. */
 const ACT = ['jam', 'raise', 'call', 'fold'] as const;
@@ -101,6 +101,49 @@ for (const d of depths) {
     if (evPick === mixPick) agree++;
   }
   check(agree > 100, `${d} BTN pure and mixed agree on most classes (${agree}/${seen})`);
+}
+
+// The 3-bet charts: only the five seats the user asked for, each against the
+// openers that actually act before it, all nine depths, all 169 classes.
+const ORDER: Seat[] = ['SB', 'BB', 'UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN'];
+const legal = new Set<string>();
+for (let o = 0; o < ORDER.length; o++)
+  for (let h = o + 1; h < ORDER.length; h++)
+    if (OPENS.includes(ORDER[o] as never) && ['BB', 'UTG', 'UTG+1', 'UTG+2'].includes(ORDER[h]))
+      legal.add(`${ORDER[h]}|${ORDER[o]}`);
+check(Object.keys(THREE_BET).length === 10, `ten 3-bet spots (${Object.keys(THREE_BET).length})`);
+for (const key of Object.keys(THREE_BET)) {
+  const [hero, opener] = key.split('|');
+  check(legal.has(key), `${key} is a spot that can happen`);
+  const spot = THREE_BET[key];
+  check(Object.keys(spot).length === 9, `${key} solved at nine depths`);
+  for (const d of depths) {
+    const row = spot[String(d)];
+    check(!!row && Object.keys(row).length === 169, `${key} ${d} has 169 class equities`);
+    if (!row) continue;
+    const vals = Object.values(row);
+    check(vals.every((v) => v >= 0 && v <= 1), `${key} ${d} equities are fractions`);
+  }
+}
+
+// The chart is this ranking cut by combos, so the cut must land where it says:
+// the 3-bet slice is THREE_BET_CUT.bet of all 1,326 combos, the flat the rest
+// of the way to THREE_BET_CUT.call, and nothing is left out.
+for (const key of Object.keys(THREE_BET)) {
+  const row = THREE_BET[key]['100'];
+  const order = Object.entries(row).sort((a, b) => b[1] - a[1]);
+  let combos = 0;
+  let bet = 0;
+  let call = 0;
+  for (const [name] of order) {
+    combos += combosOf(name);
+    const share = combos / 1326;
+    if (share <= THREE_BET_CUT.bet) bet += combosOf(name);
+    else if (share <= THREE_BET_CUT.call) call += combosOf(name);
+  }
+  check(combos === 1326, `${key} ranking covers all 1,326 combos`);
+  check(Math.abs(bet / 1326 - THREE_BET_CUT.bet) < 0.02, `${key} 3-bets about ${pct(THREE_BET_CUT.bet)} of combos (${pct(bet)})`);
+  check(Math.abs((bet + call) / 1326 - THREE_BET_CUT.call) < 0.02, `${key} 3-bets or flats about ${pct(THREE_BET_CUT.call)} (${pct(bet + call)})`);
 }
 
 console.log(bad === 0 ? 'chart checks passed' : `${bad} chart checks FAILED`);

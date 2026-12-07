@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react';
-import { RANGES, type Cell, type Depth, type Seat } from '../data/ranges';
+import {
+  OPENS,
+  RANGES,
+  THREE_BET,
+  type Cell,
+  type Depth,
+  type Open,
+  type Seat,
+} from '../data/ranges';
+import { THREE_BET_CUT } from '../data/ranges';
 import { Segmented, cx } from '../components/ui';
 
 /** Index into a Cell, in the order the charts print the actions. */
@@ -18,7 +27,7 @@ const SWATCH: Record<Action | 'out', string> = {
 };
 
 const RANKS = ['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2'];
-const SEATS: Seat[] = ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+const SEATS: Seat[] = ['SB', 'BB', 'UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN'];
 const ACTIONS: Action[] = ['jam', 'raise', 'call', 'fold'];
 
 function handName(i: number, j: number): string {
@@ -44,24 +53,62 @@ function decide(cell: Cell): { action: Action; ev: number } {
 
 /** A banned action is stored as a huge negative EV; show nothing instead. */
 const BANNED = -1e6;
+/** The jam slot in a 3-bet cell: the model has no 4-bet to price, so it is never offered. */
+const BANNED3 = -1e9;
 const fmt = (v: number) => (v < BANNED ? '\u2014' : v.toFixed(2));
-const pctInt = (v: number) => `${Math.round(100 * v)}%`;
+/** Mixed frequencies print to one decimal place. */
+const pct1 = (v: number) => `${(100 * v).toFixed(1)}%`;
 
 type Mode = 'pure' | 'mixed';
+type Kind = 'rfi' | '3bet';
 
 export default function ChartsScreen() {
   const [depth, setDepth] = useState<Depth>(100);
   const [seat, setSeat] = useState<Seat>('UTG');
   const [mode, setMode] = useState<Mode>('mixed');
+  const [kind, setKind] = useState<Kind>('rfi');
+  const [open, setOpen] = useState<Open>('SB');
   const [hover, setHover] = useState<string | null>(null);
 
   const depthKey = String(depth);
-  const range = RANGES.seats[seat]?.[depthKey];
+  /** The openers this seat actually faces at this depth. */
+  const opens = OPENS.filter((o) => THREE_BET[`${seat}|${o}`]?.[depthKey]);
+  const openNow = opens.includes(open) ? open : opens[0];
+  const eq3 = kind === '3bet' && openNow ? THREE_BET[`${seat}|${openNow}`]?.[depthKey] : undefined;
+  const range = kind === 'rfi' ? RANGES.seats[seat]?.[depthKey] : undefined;
+
+  // The stored 3-bet table is equity against the opener's range, not a chart:
+  // the chart is that ranking cut by combos, exactly as build3bet() cuts it, so
+  // the numbers in the app and in the solver can never drift apart.
+  const chart3 = useMemo(() => {
+    if (!eq3) return undefined;
+    const names = Object.keys(eq3);
+    const order = names.slice().sort((a, b) => eq3[b] - eq3[a]); // stable: ties keep class order
+    const out: Record<string, Cell> = {};
+    let combos = 0;
+    for (const n of order) {
+      combos += combosOf(n);
+      const share = combos / 1326;
+      const bet = share <= THREE_BET_CUT.bet ? 1 : 0;
+      const call = share > THREE_BET_CUT.bet && share <= THREE_BET_CUT.call ? 1 : 0;
+      out[n] = [BANNED3, bet, call, bet || call ? 0 : 1];
+    }
+    return out;
+  }, [eq3]);
+
+  const pureMap = kind === 'rfi' ? range?.pure : chart3;
+  const mixMap = kind === 'rfi' ? range?.mix : chart3;
   const size = RANGES.size;
   const pot = RANGES.pot;
   const raiseLabel = `Raise ${size}`;
-  const jamOffered = depth <= 50;
-  const label: Record<Action, string> = { jam: 'All-in', raise: raiseLabel, call: 'Call / Check', fold: 'Fold' };
+  const jamOffered = kind === 'rfi' && depth <= 50;
+  const shownActions: Action[] = kind === 'rfi' ? ACTIONS : ACTIONS.filter((a) => a !== 'jam');
+  const label: Record<Action, string> = {
+    jam: 'All-in',
+    raise: kind === '3bet' ? '3-bet' : raiseLabel,
+    call: kind === '3bet' ? 'Flat call' : 'Call / Check',
+    fold: 'Fold',
+  };
 
   const grid = useMemo(() => {
     const rows: Array<Array<{ name: string; cell?: Cell }>> = [];
@@ -69,28 +116,28 @@ export default function ChartsScreen() {
       const row = [];
       for (let j = 0; j < 13; j++) {
         const name = handName(i, j);
-        row.push({ name, cell: range?.pure[name] });
+        row.push({ name, cell: pureMap?.[name] });
       }
       rows.push(row);
     }
     return rows;
-  }, [range]);
+  }, [pureMap]);
 
-  const mixOf = (name: string): Cell | undefined => range?.mix[name];
+  const mixOf = (name: string): Cell | undefined => mixMap?.[name];
 
   // Pure counts each hand once, at its best action. Mixed adds up the
   // frequencies, so a hand that folds 30% and calls 70% adds 0.3 and 0.7 of
   // its combos: the two totals still sum to the same 1,326.
   const summary = useMemo(() => {
     const by: Record<Action, number> = { jam: 0, raise: 0, call: 0, fold: 0 };
-    if (range)
-      for (const [name, cell] of Object.entries(range.pure)) {
-        const m = range.mix[name];
+    if (pureMap)
+      for (const [name, cell] of Object.entries(pureMap)) {
+        const m = mixMap?.[name];
         if (mode === 'mixed' && m) ACTIONS.forEach((a, i) => (by[a] += m[i] * combosOf(name)));
         else by[decide(cell).action] += combosOf(name);
       }
     return by;
-  }, [range, mode]);
+  }, [pureMap, mixMap, mode]);
 
   const pct = (n: number) => ((100 * n) / 1326).toFixed(1);
   const combos = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
@@ -106,22 +153,68 @@ export default function ChartsScreen() {
     });
     return `linear-gradient(to right, ${stops.join(', ')}, ${SWATCH.fold} ${at}% 100%)`;
   };
-  const hovered = hover && range ? range.pure[hover] : undefined;
-  const hoverMix = hover && range ? range.mix[hover] : undefined;
+  const hovered = hover ? pureMap?.[hover] : undefined;
+  const hoverMix = hover ? mixMap?.[hover] : undefined;
   const actionWord = (a: Action) => label[a];
+
+  // The 3-bet view has no jam and no mixing, so the hover panel reads
+  // raise / call / fold as a plain yes-no list with the equity behind it.
+  const isThree = kind === '3bet';
+  const hoverRows: Array<[Action, number]> = isThree
+    ? ([
+        ['raise', RAISE],
+        ['call', CALL],
+        ['fold', FOLD],
+      ] as Array<[Action, number]>).map(([a, i]) => [a, (hovered?.[i] ?? 0) > 0 ? 1 : 0])
+    : (mode === 'mixed' && hoverMix
+        ? ACTIONS.map((a, i) => [a, hoverMix[i]] as const)
+        : ACTIONS.map((a, i) => [a, hovered?.[i] ?? 0] as const)
+      ).map(([a, v]) => [a, v] as [Action, number]);
+  const hoverText = (v: number) => (isThree ? (v > 0 ? 'yes' : '—') : mode === 'mixed' && hoverMix ? pct1(v) : fmt(v));
+  const hoverFrac = (v: number) => (isThree ? v : mode === 'mixed' && hoverMix ? v : Math.min(1, v / 20));
 
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-[#2a2f37] bg-[#15181d] p-4">
-        <div className="mb-2 text-sm font-semibold text-slate-200">Preflop charts — 9-max NLH, ante game</div>
-        <p className="mb-3 text-xs leading-relaxed text-slate-400">
-          One equilibrium, solved at each stack depth: a {pot}-unit starting pot (one ante each plus a button ante)
-          and {RANGES.depths.join(', ')} units behind. <span className="text-slate-300">Pure</span> gives each hand
-          the one action with the highest EV, <span className="text-slate-300">Mixed</span> gives the frequency of
-          each action from the solver's average strategy. Every share counts real combos, not one vote per one of
-          the 169 classes: a pair is 6 of the 1,326 combos, a suited hand 4, an offsuit hand 12.
-        </p>
+        <div className="mb-2 text-sm font-semibold text-slate-200">
+          {kind === 'rfi' ? 'Preflop charts — 9-max NLH, ante game' : 'Preflop 3-bet charts — 9-max NLH, ante game'}
+        </div>
+        {kind === 'rfi' ? (
+          <p className="mb-3 text-xs leading-relaxed text-slate-400">
+            One equilibrium, solved at each stack depth: a {pot}-unit starting pot (one ante each plus a button ante)
+            and {RANGES.depths.join(', ')} units behind. <span className="text-slate-300">Pure</span> gives each hand
+            the one action with the highest EV, <span className="text-slate-300">Mixed</span> gives the frequency of
+            each action from the solver's average strategy. Every share counts real combos, not one vote per one of
+            the 169 classes: a pair is 6 of the 1,326 combos, a suited hand 4, an offsuit hand 12.
+          </p>
+        ) : (
+          <p className="mb-3 text-xs leading-relaxed text-slate-400">
+            You are <span className="text-slate-300">{seat}</span> facing an open from{' '}
+            <span className="text-slate-300">{openNow ?? '—'}</span>, everyone else folded. The opener's range is the
+            one it raises with in the RFI solve at this depth. The chart is a ranking, not a solved equilibrium: each
+            hand class is ordered by its equity against that range and the order is cut by combos, so the top{' '}
+            {(100 * THREE_BET_CUT.bet).toFixed(0)}% of hands 3-bet, the next slice down to{' '}
+            {(100 * THREE_BET_CUT.call).toFixed(0)}% flat-calls and the rest folds. There is no all-in column and no
+            mixed view, because the model prices neither a 4-bet nor a post-flop bet. In this variant the ranking is
+            not standard: hands holding a wild (2, 3, 4 or 5) jump the queue, and a big unpaired hand without one
+            ranks below a small wild holding.
+          </p>
+        )}
         <div className="flex flex-wrap items-end gap-2">
+          <div>
+            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Chart</div>
+            <Segmented<Kind>
+              options={[
+                { value: 'rfi', label: 'RFI', title: 'Raise first in: nobody has opened ahead of you' },
+                { value: '3bet', label: '3-bet', title: 'Someone opened ahead of you: 3-bet, flat-call or fold' },
+              ]}
+              value={kind}
+              onChange={(k) => {
+                setKind(k);
+                setHover(null);
+              }}
+            />
+          </div>
           <div>
             <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Stack depth</div>
             <Segmented<Depth>
@@ -137,19 +230,47 @@ export default function ChartsScreen() {
               }}
             />
           </div>
-          <Segmented<Mode>
-            options={[
-              { value: 'pure', label: 'Pure', title: 'One action per hand: the highest-EV one. Where the EVs tie, which action a hand gets is arbitrary.' },
-              { value: 'mixed', label: 'Mixed', title: 'Frequency of each action, from the solver\u2019s average strategy' },
-            ]}
-            value={mode}
-            onChange={setMode}
-          />
+          {kind === 'rfi' ? (
+            <Segmented<Mode>
+              options={[
+                { value: 'pure', label: 'Pure', title: 'One action per hand: the highest-EV one. Where the EVs tie, which action a hand gets is arbitrary.' },
+                { value: 'mixed', label: 'Mixed', title: 'Frequency of each action, from the solver\u2019s average strategy' },
+              ]}
+              value={mode}
+              onChange={setMode}
+            />
+          ) : (
+            <div>
+              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Open</div>
+              <Segmented<Open>
+                options={OPENS.map((o) => ({
+                  value: o,
+                  label: opens.includes(o) ? o : <span className="opacity-40">{o}</span>,
+                  title: opens.includes(o) ? `${o} opened ahead of you` : `${o} cannot open ahead of ${seat}`,
+                }))}
+                value={openNow ?? 'SB'}
+                onChange={(o) => {
+                  // A greyed opener acts after the hero: it cannot have opened.
+                  if (!opens.includes(o)) return;
+                  setOpen(o);
+                  setHover(null);
+                }}
+              />
+            </div>
+          )}
           <Segmented<Seat>
             options={SEATS.map((s) => ({
               value: s,
-              label: RANGES.seats[s]?.[depthKey] ? s : <span className="opacity-40">{s}</span>,
-              title: RANGES.seats[s]?.[depthKey] ? s : `${s} is not solved at this depth`,
+              label:
+                kind === 'rfi'
+                  ? RANGES.seats[s]?.[depthKey] ? s : <span className="opacity-40">{s}</span>
+                  : OPENS.some((o) => THREE_BET[`${s}|${o}`]?.[depthKey]) ? s : <span className="opacity-40">{s}</span>,
+              title:
+                kind === 'rfi'
+                  ? RANGES.seats[s]?.[depthKey] ? s : `${s} is not solved at this depth`
+                  : OPENS.some((o) => THREE_BET[`${s}|${o}`]?.[depthKey])
+                    ? `${s} facing an open`
+                    : `${s} has no 3-bet spot`,
             }))}
             value={seat}
             onChange={(s) => {
@@ -159,9 +280,15 @@ export default function ChartsScreen() {
           />
         </div>
         <div className="mt-2 text-[11px] text-slate-500">
-          {jamOffered
-            ? `At ${depth} deep the open shove is a real action: ${(depth / pot).toFixed(1)}× the pot.`
-            : `At ${depth} deep the open shove is not offered: ${(depth / pot).toFixed(0)}× the pot is a pure bluff, so the chart is jam-free by construction.`}
+          {kind === '3bet'
+            ? openNow
+              ? `${seat} facing a ${openNow} open at ${depth} deep — equity against ${openNow}'s opening range, cut into 3-bet / call / fold.`
+              : seat === 'SB'
+                ? 'The SB acts first: nobody has opened ahead of it, so it has no 3-bet chart.'
+                : `${seat} has no 3-bet chart yet — only SB, BB, UTG, UTG+1 and UTG+2 are solved.`
+            : jamOffered
+              ? `At ${depth} deep the open shove is a real action: ${(depth / pot).toFixed(1)}× the pot.`
+              : `At ${depth} deep the open shove is not offered: ${(depth / pot).toFixed(0)}× the pot is a pure bluff, so the chart is jam-free by construction.`}
         </div>
       </div>
 
@@ -172,7 +299,7 @@ export default function ChartsScreen() {
               row.map(({ name, cell }, j) => {
                 const d = cell ? decide(cell) : null;
                 const mix = cell ? mixOf(name) : undefined;
-                const showMix = mode === 'mixed' && mix !== undefined;
+                const showMix = kind === 'rfi' && mode === 'mixed' && mix !== undefined;
                 const bg = !cell ? SWATCH.out : showMix ? mixGradient(mix!) : SWATCH[d!.action];
                 return (
                   <div
@@ -180,11 +307,14 @@ export default function ChartsScreen() {
                     onMouseEnter={() => setHover(name)}
                     title={
                       cell
-                        ? showMix
-                          ? `${name} — all-in ${pctInt(mix![JAM])} · raise ${pctInt(mix![RAISE])} · call ${pctInt(mix![CALL])} · fold ${pctInt(mix![FOLD])}` +
-                            `\nAverage strategy; best single action ${actionWord(d!.action)} (EV ${fmt(d!.ev)})`
-                          : `${name} — ${actionWord(d!.action)} (EV ${fmt(d!.ev)})` +
-                            `\nAll-in ${fmt(cell[JAM])} · Raise ${fmt(cell[RAISE])} · Call ${fmt(cell[CALL])} · Fold ${fmt(cell[FOLD])}`
+                        ? kind === '3bet'
+                          ? `${name} — ${actionWord(d!.action)} vs ${openNow}'s open` +
+                            `\nEquity against that range ${(100 * eq3![name]).toFixed(1)}%`
+                          : showMix
+                            ? `${name} — all-in ${pct1(mix![JAM])} · raise ${pct1(mix![RAISE])} · call ${pct1(mix![CALL])} · fold ${pct1(mix![FOLD])}` +
+                              `\nAverage strategy; best single action ${actionWord(d!.action)} (EV ${fmt(d!.ev)})`
+                            : `${name} — ${actionWord(d!.action)} (EV ${fmt(d!.ev)})` +
+                              `\nAll-in ${fmt(cell[JAM])} · Raise ${fmt(cell[RAISE])} · Call ${fmt(cell[CALL])} · Fold ${fmt(cell[FOLD])}`
                         : name
                     }
                     className={cx(
@@ -206,8 +336,9 @@ export default function ChartsScreen() {
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
             <span className="whitespace-nowrap text-slate-400">
               {seat} · {depth}
+              {kind === '3bet' && openNow ? ` · vs ${openNow}` : ''}
             </span>
-            {ACTIONS.map((a) => (
+            {shownActions.map((a) => (
               <span key={a} className="whitespace-nowrap">
                 {label[a]} {pct(summary[a])}%
               </span>
@@ -219,7 +350,7 @@ export default function ChartsScreen() {
           <div className="rounded-xl border border-[#2a2f37] bg-[#15181d] p-3">
             <div className="mb-2 text-xs font-semibold text-slate-200">Key</div>
             <ul className="space-y-1.5 text-[11px]">
-              {ACTIONS.map((a) => (
+              {shownActions.map((a) => (
                 <li key={a} className={cx('flex items-center gap-2', a === 'jam' && !jamOffered ? 'opacity-50' : '')}>
                   <span className="h-3 w-3 shrink-0 rounded-[2px]" style={{ background: SWATCH[a] }} />
                   <span className="flex-1 whitespace-nowrap text-slate-300">{label[a]}</span>
@@ -244,9 +375,11 @@ export default function ChartsScreen() {
               </li>
             </ul>
             <div className="mt-2 border-t border-[#242a31] pt-2 text-[10px] leading-relaxed text-slate-500">
-              {mode === 'mixed'
-                ? 'Mixed paints each hand with its frequency split, left to right: all-in, raise, call, fold. A hand only mixes when the EV gap between its actions is inside the sampling noise.'
-                : 'One colour, one action: the highest-EV choice. Where two actions are within noise of each other that pick is close to a coin flip, so read the Mixed view for the stable answer.'}{' '}
+              {kind === '3bet'
+                ? 'Every class is ordered by its equity against the opener\u2019s range and cut by combos, so it is one band of hands, not a mix: the wilds sort to the top.'
+                : mode === 'mixed'
+                  ? 'Mixed paints each hand with its frequency split, left to right: all-in, raise, call, fold. A hand only mixes when the EV gap between its actions is inside the sampling noise.'
+                  : 'One colour, one action: the highest-EV choice. Where two actions are within noise of each other that pick is close to a coin flip, so read the Mixed view for the stable answer.'}{' '}
               The button and the blinds do not open wider than the seats in front of them: with no post-flop betting a
               raise only builds a pot the last seats already own a full share of.
             </div>
@@ -257,20 +390,17 @@ export default function ChartsScreen() {
             {hovered ? (
               <>
                 <div className="space-y-1.5 text-[11px] tabular-nums">
-                  {(mode === 'mixed' && hoverMix
-                    ? ACTIONS.map((a, i) => [a, hoverMix[i]] as const)
-                    : ACTIONS.map((a, i) => [a, hovered[i]] as const)
-                  ).map(([a, v]) => (
+                  {hoverRows.map(([a, v]) => (
                     <div key={a}>
                       <div className="flex justify-between text-slate-400">
                         <span>{label[a]}</span>
-                        <span>{mode === 'mixed' && hoverMix ? pctInt(v) : fmt(v)}</span>
+                        <span>{hoverText(v)}</span>
                       </div>
                       <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-[#242a31]">
                         <div
                           className="h-full rounded-full"
                           style={{
-                            width: `${100 * Math.min(1, Math.max(0, mode === 'mixed' && hoverMix ? v : v / 20))}%`,
+                            width: `${100 * hoverFrac(v)}%`,
                             background: SWATCH[a],
                           }}
                         />
@@ -279,22 +409,27 @@ export default function ChartsScreen() {
                   ))}
                 </div>
                 <div className="pt-1 text-[10px] leading-relaxed text-slate-600">
-                  {combosOf(hover ?? '')} combos · best single action {actionWord(decide(hovered).action)} (
-                  {fmt(decide(hovered).ev)})
+                  {combosOf(hover ?? '')} combos ·{' '}
+                  {kind === '3bet' && eq3 && hover
+                    ? `equity ${(100 * eq3[hover]).toFixed(1)}% vs ${openNow}'s open`
+                    : `best single action ${actionWord(decide(hovered).action)} (${fmt(decide(hovered).ev)})`}
                 </div>
               </>
             ) : (
-              <div className="text-[11px] text-slate-500">EVs for each action appear here.</div>
+              <div className="text-[11px] text-slate-500">
+              {kind === '3bet' ? 'The action and its equity appear here.' : 'EVs for each action appear here.'}
+            </div>
             )}
           </div>
         </div>
       </div>
 
       <p className="text-[11px] leading-relaxed text-slate-500">
-        One model, nine stack depths. Because nobody can bet after the flop here, an open shove only exists while the
-        stack is a few pots deep: at 75 and above it is not offered, and the chart is raise, flat-call or fold. At 50
-        and 25 the shove takes over and the raise nearly disappears. These are not claims about your table — how often
-        the players behind call moves the call column a lot; the ordering of hands barely moves at all.
+        {kind === 'rfi'
+          ? 'One model, nine stack depths. Because nobody can bet after the flop here, an open shove only exists while the stack is a few pots deep: at 75 and above it is not offered, and the chart is raise, flat-call or fold. At 50 and 25 the shove takes over and the raise nearly disappears. These are not claims about your table — how often the players behind call moves the call column a lot; the ordering of hands barely moves at all.'
+          : 'Only SB, BB, UTG, UTG+1 and UTG+2 have 3-bet charts so far. The flat-call band is the widest guess in the model: the solver here prices no post-flop betting, so a call is worth what the hand realises after the flop, and the cut at ' +
+            (100 * THREE_BET_CUT.call).toFixed(0) +
+            '% of combos stands in for that. Read the 3-bet band as the hands worth taking to war and the call band as the rest that is too strong to fold.'}
       </p>
     </div>
   );
