@@ -115,25 +115,28 @@ export default function ChartsScreen() {
       <div className="rounded-xl border border-[#2a2f37] bg-[#15181d] p-4">
         <div className="mb-2 text-sm font-semibold text-slate-200">Preflop charts — 9-max NLH, ante game</div>
         <p className="mb-3 text-xs leading-relaxed text-slate-400">
-          One equilibrium, solved at four stack depths: a {pot}-unit starting pot (one ante each plus a button
-          ante) and 200, 100, 50 or 25 units behind. <span className="text-slate-300">Pure</span> gives each hand
+          One equilibrium, solved at each stack depth: a {pot}-unit starting pot (one ante each plus a button ante)
+          and {RANGES.depths.join(', ')} units behind. <span className="text-slate-300">Pure</span> gives each hand
           the one action with the highest EV, <span className="text-slate-300">Mixed</span> gives the frequency of
           each action from the solver's average strategy. Every share counts real combos, not one vote per one of
           the 169 classes: a pair is 6 of the 1,326 combos, a suited hand 4, an offsuit hand 12.
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Segmented<Depth>
-            options={RANGES.depths.map((d) => ({
-              value: d,
-              label: `${d} deep`,
-              title: `${d} antes behind — ${(d / pot).toFixed(1)}× the starting pot`,
-            }))}
-            value={depth}
-            onChange={(d) => {
-              setDepth(d);
-              setHover(null);
-            }}
-          />
+        <div className="flex flex-wrap items-end gap-2">
+          <div>
+            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Stack depth</div>
+            <Segmented<Depth>
+              options={RANGES.depths.map((d) => ({
+                value: d,
+                label: String(d),
+                title: `${d} antes behind — ${(d / pot).toFixed(1)}× the starting pot`,
+              }))}
+              value={depth}
+              onChange={(d) => {
+                setDepth(d);
+                setHover(null);
+              }}
+            />
+          </div>
           <Segmented<Mode>
             options={[
               { value: 'pure', label: 'Pure', title: 'One action per hand: the highest-EV one. Where the EVs tie, which action a hand gets is arbitrary.' },

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Card, FULL_DECK } from '../engine/cards';
+import { Card } from '../engine/cards';
 import { HandView, setLadder } from '../engine/evaluate';
 import { Variant, evalHole, holeCount } from '../engine/variant';
 import { compareHands, explainWin, handName, wildNotes } from '../engine/naming';
@@ -14,11 +14,12 @@ import { useSettings } from '../settings';
 
 type Pick = { kind: 'board'; a: number } | { kind: 'hand'; a: number; b: number };
 
-/** One deal of the remaining board, and who takes that deal's slice of the pot. */
-type Run = { cards: Card[]; views: Array<HandView | null>; winners: number[] };
+/** One board as it was actually dealt out, and who takes that board's slice of the pot. */
+type Run = { board: Card[]; views: Array<HandView | null>; winners: number[] };
 
 const MAX_PLAYERS = 6;
-const TRIALS = 50000;
+const TRIALS = 10000;
+const RUN_LABEL: Record<number, string> = { 1: 'once', 2: 'twice', 3: 'three times' };
 const emptyHand = (n: number): Array<Card | null> => Array.from({ length: n }, () => null);
 const full = (h: Array<Card | null>): h is Card[] => h.length > 0 && h.every((c) => c !== null);
 
@@ -28,9 +29,10 @@ const shareLabel = (x: number): string => SIXTH[Math.round(x * 6)] ?? `${Math.ro
 
 /**
  * All-in showdown for a live table: the money is already in, so type the hands
- * and the board that is out, and the screen prices the pot. When the players
- * run it once, twice or three times, the app deals that many runouts from the
- * stub and splits the pot between them.
+ * and the board that is out, and the screen prices the pot. Running it twice or
+ * three times means typing the 2 or 3 boards as they were dealt: the cards that
+ * came after the all-in, on top of the board already on the table. Nothing is
+ * generated for you.
  */
 export default function ShowdownScreen() {
   const { rules } = useSettings();
@@ -41,7 +43,7 @@ export default function ShowdownScreen() {
   const [pick, setPick] = useState<Pick | null>(null);
   const [fhOverFlush, setFhOverFlush] = useState(true);
   const [runCount, setRunCount] = useState(1);
-  const [runs, setRuns] = useState<Run[] | null>(null);
+  const [runExtras, setRunExtras] = useState<Array<Array<Card | null>>>([]);
   const [agg, setAgg] = useState<Aggregate | null>(null);
   const [running, setRunning] = useState(false);
   const runRef = useRef<RunHandle | null>(null);
@@ -52,6 +54,7 @@ export default function ShowdownScreen() {
   const boardOk = [0, 3, 4, 5].includes(boardCards.length);
   const handKey = hands.map((h) => h.join(',')).join('|');
   const boardKey = board.join(',');
+  const toCome = 5 - boardCards.length;
 
   // One price for the pot: counted outright whenever at most two cards are
   // left to come, sampled once (not re-rolled) preflop. No trial counter — at
@@ -88,11 +91,11 @@ export default function ShowdownScreen() {
     };
   }, [handKey, boardKey, fhOverFlush, variant, rules]);
 
-  // Any change to the cards voids the dealt runouts: they came from a deck that
-  // no longer matches the table.
+  // A different number of runs, or a different board on the table, means the
+  // boards typed for each run no longer line up: clear them.
   useEffect(() => {
-    setRuns(null);
-  }, [handKey, boardKey, variant]);
+    setRunExtras(Array.from({ length: runCount }, () => Array.from({ length: toCome }, () => null)));
+  }, [runCount, toCome, handKey, boardKey, variant]);
 
   const views = useMemo(() => {
     setLadder(fhOverFlush);
@@ -113,13 +116,17 @@ export default function ShowdownScreen() {
     const n = holeCount(v);
     setVariant(v);
     setPick(null);
-    setRuns(null);
+    setRunExtras([]);
     setBoard([null, null, null, null, null]);
     setHands((h) => h.map(() => emptyHand(n)));
     setAgg(null);
   };
 
   const setBoardCards = (cards: Card[]) => setBoard([0, 1, 2, 3, 4].map((i) => cards[i] ?? null));
+  const setRunExtra = (r: number, cards: Card[]) =>
+    setRunExtras((prev) =>
+      prev.map((x, k) => (k === r ? Array.from({ length: toCome }, (_, q) => cards[q] ?? null) : x)),
+    );
   const setHandCards = (i: number, cards: Card[]) =>
     setHands((prev) => prev.map((h, k) => (k === i ? Array.from({ length: holeN }, (_, q) => cards[q] ?? null) : h)));
 
@@ -136,24 +143,15 @@ export default function ShowdownScreen() {
     setPick(null);
   };
 
-  /** Deal the rest of the board `n` times from the stub, and settle each one. */
-  const deal = (n: number) => {
-    if (!everyHand || !boardOk) return;
-    const stub = FULL_DECK.filter((c) => !used.has(c));
-    for (let i = stub.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = stub[i];
-      stub[i] = stub[j];
-      stub[j] = tmp;
-    }
-    const need = 5 - boardCards.length;
+  /** Every run board that has been typed out in full, settled against the hands. */
+  const runs = useMemo<Run[] | null>(() => {
+    if (runCount < 2 || !everyHand || toCome < 1) return null;
+    const out: Run[] = [];
     setLadder(fhOverFlush);
-    const dealt: Run[] = [];
-    let at = 0;
-    for (let r = 0; r < n; r++) {
-      const cards = stub.slice(at, at + need);
-      at += need;
-      const fullBoard = [...boardCards, ...cards];
+    for (let r = 0; r < runCount; r++) {
+      const extra = runExtras[r];
+      if (!extra || extra.length !== toCome || extra.some((c) => c === null)) return null;
+      const fullBoard = [...boardCards, ...(extra as Card[])];
       const vs = hands.map((h) => evalHole(h as Card[], fullBoard, variant, false, rules));
       let best = -1;
       for (let p = 0; p < vs.length; p++) {
@@ -165,12 +163,12 @@ export default function ShowdownScreen() {
         best < 0
           ? []
           : vs.map((v, p) => (v && compareHands(v, vs[best] as HandView) === 0 ? p : -1)).filter((p) => p >= 0);
-      dealt.push({ cards, views: vs, winners });
+      out.push({ board: fullBoard, views: vs, winners });
     }
-    setRuns(dealt);
-  };
+    return out;
+  }, [runCount, runExtras, everyHand, toCome, boardCards, hands, fhOverFlush, variant, rules]);
 
-  /** How much of the whole pot each seat ends up with across the runs dealt. */
+  /** How much of the whole pot each seat ends up with across the boards typed. */
   const taken = useMemo(() => {
     const out = hands.map(() => 0);
     if (!runs || runs.length === 0) return out;
@@ -183,7 +181,6 @@ export default function ShowdownScreen() {
 
   const equityOf = (i: number) => seatEquity(agg?.seats[i]);
   const t = agg ? agg.trials : 0;
-  const toCome = 5 - boardCards.length;
   const street =
     boardCards.length === 0
       ? 'Preflop all-in: five cards to come.'
@@ -197,7 +194,7 @@ export default function ShowdownScreen() {
     <div className="space-y-4">
       <Panel
         title="All-in showdown"
-        hint="Live, not a calculator: the money is already in. Type every hand and the board that is out, then run it once, twice or three times and read the split."
+        hint="Live, not a calculator: the money is already in. Type every hand and the board that is out. Running it twice or three times means typing each board as it was dealt, not dealing a second board here."
         right={
           <div className="flex flex-wrap items-center gap-2">
             <Segmented
@@ -261,14 +258,12 @@ export default function ShowdownScreen() {
                   className="flex flex-wrap items-center gap-2 rounded-lg bg-black/25 px-2.5 py-1.5 ring-1 ring-white/5"
                 >
                   <span className="w-12 text-[10px] font-semibold uppercase tracking-wider text-emerald-100/50">
-                    Run {i + 1}
+                    Board {i + 1}
                   </span>
                   <div className="flex gap-1">
-                    {r.cards.length === 0 ? (
-                      <span className="text-[10px] text-emerald-100/40">board already complete</span>
-                    ) : (
-                      r.cards.map((c, j) => <CardFace key={j} card={c} size="sm" />)
-                    )}
+                    {r.board.map((c, j) => (
+                      <CardFace key={j} card={c} size="sm" />
+                    ))}
                   </div>
                   <span className="text-[11px] text-emerald-50/90">
                     {r.winners.length === 0
@@ -283,30 +278,26 @@ export default function ShowdownScreen() {
           )}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
             <span className="text-[10px] uppercase tracking-wider text-emerald-100/40">Run it</span>
-            {[1, 2, 3].map((n) => (
-              <button
-                key={n}
-                onClick={() => {
-                  setRunCount(n);
-                  deal(n);
-                }}
-                disabled={!everyHand || !boardOk}
-                className={cx(
-                  'rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors',
-                  runs && runCount === n
-                    ? 'border-amber-300/60 bg-amber-300/15 text-amber-100'
-                    : 'border-emerald-100/15 bg-black/20 text-emerald-100/70 hover:border-emerald-100/30 hover:text-emerald-50',
-                  (!everyHand || !boardOk) && 'cursor-not-allowed opacity-40',
-                )}
-              >
-                {n === 1 ? 'once' : n === 2 ? 'twice' : 'three times'}
-              </button>
-            ))}
-            {runs && (
-              <Btn size="sm" variant="ghost" onClick={() => deal(runCount)}>
-                Deal again
-              </Btn>
-            )}
+            {[1, 2, 3].map((n) => {
+              const off = toCome < 1;
+              return (
+                <button
+                  key={n}
+                  onClick={() => setRunCount(n)}
+                  disabled={off}
+                  title={toCome < 1 ? 'The board is complete: there is nothing left to run twice' : undefined}
+                  className={cx(
+                    'rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors',
+                    runCount === n
+                      ? 'border-amber-300/60 bg-amber-300/15 text-amber-100'
+                      : 'border-emerald-100/15 bg-black/20 text-emerald-100/70 hover:border-emerald-100/30 hover:text-emerald-50',
+                    off && 'cursor-not-allowed opacity-40',
+                  )}
+                >
+                  {RUN_LABEL[n]}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -325,7 +316,9 @@ export default function ShowdownScreen() {
               </span>
             ))}
             <span className="ml-auto text-[10px] text-slate-600">
-              {runCount === 1 ? 'one board, the whole pot' : `${runCount} boards, a ${shareLabel(1 / runCount)} share each`}
+              {runCount === 1
+                ? 'one board, the whole pot'
+                : `${runCount} boards, a ${shareLabel(1 / runCount)} share each`}
             </span>
           </div>
         )}
@@ -377,12 +370,12 @@ export default function ShowdownScreen() {
                     <>
                       <div className="flex items-end gap-3">
                         <div className="tnum text-3xl font-semibold leading-none text-white">
-                          {(eq * 100).toFixed(1)}
+                          {(eq * 100).toFixed(0)}
                           <span className="ml-0.5 text-lg text-slate-500">%</span>
                         </div>
                         <div className="pb-1 text-[10px] leading-tight text-slate-500">
                           <div>
-                            win {pct(st!.win / n, 1)} · chop {pct(st!.tie / n, 1)} · lose {pct(st!.lose / n, 1)}
+                            win {pct(st!.win / n, 0)} · chop {pct(st!.tie / n, 0)} · lose {pct(st!.lose / n, 0)}
                           </div>
                           <div className="text-slate-600">
                             {agg?.exact ? 'of the pot, every runout counted' : `of the pot, ${t.toLocaleString()} runouts`}
@@ -493,7 +486,6 @@ export default function ShowdownScreen() {
               variant="ghost"
               onClick={() => {
                 setBoard([null, null, null, null, null]);
-                setRuns(null);
                 setHands((h) => h.map(() => emptyHand(holeN)));
               }}
             >
@@ -521,7 +513,9 @@ export default function ShowdownScreen() {
                 max={holeN}
                 used={
                   new Set(
-                    [board, ...hands.filter((_, k) => k !== i)].flat().filter((c): c is Card => c !== null) as Card[],
+                    [board, ...hands.filter((_, k) => k !== i), ...runExtras]
+                      .flat()
+                      .filter((c): c is Card => c !== null) as Card[],
                   )
                 }
                 onSet={(cards) => setHandCards(i, cards)}
@@ -530,11 +524,82 @@ export default function ShowdownScreen() {
             </div>
           ))}
         </div>
+
+        {runCount > 1 && toCome > 0 && (
+          <div className="mt-3 border-t border-[#2a2f37] pt-3">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                {runCount} boards
+              </span>
+              <span className="text-[10px] text-slate-600">
+                type the {toCome} card{toCome === 1 ? '' : 's'} that came after the all-in on each board
+              </span>
+            </div>
+            {boardCards.length > 0 && (
+              <div className="mt-2 flex items-center gap-1">
+                <span className="text-[10px] text-slate-600">on every board:</span>
+                {boardCards.map((c, j) => (
+                  <CardFace key={j} card={c} size="sm" />
+                ))}
+              </div>
+            )}
+            <div className="mt-2 grid gap-3 md:grid-cols-3">
+              {Array.from({ length: runCount }, (_, r) => {
+                const extra = runExtras[r] ?? [];
+                const settled = runs?.[r];
+                return (
+                  <div key={r}>
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Board {r + 1}</div>
+                    <div className="mt-1 flex gap-1">
+                      {extra.map((c, j) => (
+                        <CardSlot
+                          key={j}
+                          size="sm"
+                          card={c}
+                          onClear={() =>
+                            setRunExtras((prev) =>
+                              prev.map((x, k) => (k === r ? x.map((y, l) => (l >= j ? null : y)) : x)),
+                            )
+                          }
+                        />
+                      ))}
+                      {extra.length === 0 && <span className="text-[10px] text-slate-600">nothing to type</span>}
+                    </div>
+                    <CardInput
+                      cards={extra}
+                      max={toCome}
+                      used={
+                        new Set(
+                          [board, ...hands, ...runExtras.filter((_, k) => k !== r)]
+                            .flat()
+                            .filter((c): c is Card => c !== null) as Card[],
+                        )
+                      }
+                      onSet={(cards) => setRunExtra(r, cards)}
+                      placeholder={toCome === 1 ? 'Qh' : toCome === 2 ? 'Qs 3d' : 'Qs 3d 8h 2c 7d'}
+                      className="mt-1 max-w-[170px]"
+                    />
+                    <div className="mt-1 text-[10px] text-slate-500">
+                      {settled
+                        ? settled.winners.length === 0
+                          ? 'no hand'
+                          : settled.winners.length === 1
+                            ? `player ${settled.winners[0] + 1} takes it`
+                            : `${settled.winners.map((w) => `player ${w + 1}`).join(' and ')} chop it`
+                        : `${extra.filter((c) => c !== null).length} of ${toCome} typed`}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <p className="mt-3 text-[10px] leading-relaxed text-slate-600">
           Every card is typed once: {handN(holeN)} per player and the board as it stands
           {toCome > 0 ? `, ${toCome} still to come` : ''}. The percentage is each hand's share of the pot over the cards
-          that are left — counted outright on the flop and turn, sampled once preflop. Running it twice deals two boards
-          from the stub and splits the pot in two; whoever wins a board takes that half.
+          that are left — counted outright on the flop and turn, sampled once preflop. Running it twice or three times
+          does not deal anything: type each board as it came, and whoever wins a board takes that board's share.
         </p>
       </Panel>
 
@@ -545,7 +610,7 @@ export default function ShowdownScreen() {
               <>
                 {runs.map((r, i) => (
                   <p key={i} className="text-xs text-slate-300">
-                    <span className="text-slate-500">Run {i + 1}:</span>{' '}
+                    <span className="text-slate-500">Board {i + 1}:</span>{' '}
                     {r.winners.length === 0 ? (
                       'no hand'
                     ) : r.winners.length === 1 ? (

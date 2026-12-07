@@ -18,6 +18,8 @@ type Slot = { zone: 'hero' | 'board' | 'known'; a: number; b?: number };
 type Hole = Array<Card | null>;
 
 const MAX_SEATS = 9;
+/** One fixed sample size: enough to price a pot to a tenth of a point, quick enough live. */
+const TRIALS = 2500;
 const emptyHole = (n: number): Hole => Array.from({ length: n }, () => null);
 const emptyHoles = (n: number): Hole[] => Array.from({ length: MAX_SEATS - 1 }, () => emptyHole(n));
 const full = (h: Hole): h is Card[] => h.length > 0 && h.every((c) => c !== null);
@@ -30,7 +32,6 @@ export default function TableScreen() {
   const [hero, setHero] = useState<Hole>(() => emptyHole(2));
   const [board, setBoard] = useState<Array<Card | null>>([null, null, null, null, null]);
   const [players, setPlayers] = useState(2);
-  const [trials, setTrials] = useState(10000);
   const [fhOverFlush, setFhOverFlush] = useState(true);
   const [known, setKnown] = useState<Hole[]>(() => emptyHoles(2));
   const [pick, setPick] = useState<Slot | null>(null);
@@ -86,7 +87,7 @@ export default function TableScreen() {
     const t = window.setTimeout(() => {
       setRunning(true);
       runRef.current = runEquity(
-        { hero: hero as Card[], board: boardCards, players, known: pinned, trials, fhOverFlush, variant, rules },
+        { hero: hero as Card[], board: boardCards, players, known: pinned, trials: TRIALS, fhOverFlush, variant, rules },
         (a, done) => {
           setAgg(a);
           if (done) setRunning(false);
@@ -97,7 +98,7 @@ export default function TableScreen() {
       window.clearTimeout(t);
       runRef.current?.cancel();
     };
-  }, [hero, boardCards, players, trials, fhOverFlush, pinned, heroComplete, variant, rules]);
+  }, [hero, boardCards, players, fhOverFlush, pinned, heroComplete, variant, rules]);
 
   const seats = agg?.seats ?? [];
   const heroStats = seats[0];
@@ -127,7 +128,7 @@ export default function TableScreen() {
     players > 2 ? `-n ${players}` : '',
     ...pinned.map((h) => `-o ${h.map(cardToString).join('')}`),
     fhOverFlush ? '' : '-c',
-    exact ? '' : `-t ${trials}`,
+    exact ? '' : `-t ${TRIALS}`,
   ]
     .filter(Boolean)
     .join(' ');
@@ -395,7 +396,7 @@ export default function TableScreen() {
                               <div>
                                 <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Equity</div>
                                 <div className="tnum text-4xl font-semibold leading-none text-white">
-                                  {(eq * 100).toFixed(2)}
+                                  {(eq * 100).toFixed(1)}
                                   <span className="ml-1 text-xl text-slate-500">%</span>
                                 </div>
                               </div>
@@ -525,15 +526,6 @@ export default function TableScreen() {
               )}
             </div>
             <NumField label="Players" value={players} min={2} max={MAX_SEATS} onChange={(n) => setPlayers(Math.max(2, Math.min(MAX_SEATS, Math.round(n))))} width="w-16" />
-            <NumField
-              label="Trials"
-              value={trials}
-              min={2000}
-              max={400000}
-              step={2000}
-              onChange={(n) => setTrials(Math.max(2000, Math.min(400000, Math.round(n))))}
-              width="w-24"
-            />
             <div>
               <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Ladder</div>
               <Segmented

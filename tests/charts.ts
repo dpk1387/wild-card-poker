@@ -9,14 +9,14 @@ function check(ok: boolean, label: string) {
 }
 
 const seats: Seat[] = ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
-const depths: Depth[] = [200, 100, 50, 25];
+const depths: Depth[] = [250, 200, 175, 150, 125, 100, 75, 50, 25];
 /** Cell order, the order every chart prints. */
 const ACT = ['jam', 'raise', 'call', 'fold'] as const;
 const combosOf = (name: string) => (name.length === 2 ? 6 : name.endsWith('s') ? 4 : 12);
 const pct = (n: number) => `${((100 * n) / 1326).toFixed(1)}%`;
 const sum = (c: Cell) => c[0] + c[1] + c[2] + c[3];
 
-check(RANGES.depths.join(',') === depths.join(','), `four stack depths ${RANGES.depths.join('/')}`);
+check(RANGES.depths.join(',') === depths.join(','), `nine stack depths ${RANGES.depths.join('/')}`);
 check([4, 6, 10].includes(RANGES.size), `raise size ${RANGES.size} is solved`);
 
 for (const seat of seats) {
