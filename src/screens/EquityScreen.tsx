@@ -60,31 +60,24 @@ export default function EquityScreen() {
   const hiHand = GRID.flat().find((n) => eqOf(n) === hi) ?? '';
   const hoverEquity = hover ? eqOf(hover) : undefined;
 
-  // The shape of the ATC grid moves with the wild-2 setting, so the note does too.
-  const fourNote =
-    rules.four === 'ace'
-      ? ' 4s can be aces, so aces are no longer capped by the 2s setting alone.'
-      : rules.four === 'natural'
-        ? ' 4s natural removes the bug: A4 no longer reaches a straight or flush it could not hold, and 44 is a plain pair.'
-        : '';
-  const threeNote =
-    rules.three === 'uncounted'
-      ? ' A 3 that changes suit no longer counts as wild, so 33 sits with the ordinary pairs.'
-      : rules.three === 'natural'
-        ? ' 3s natural removes the third wild rank: 33 is an ordinary pair and only 2s and 5s lift the scale.'
-        : '';
-  const fiveNatural = rules.five === 'natural';
-  const capNote = rules.quadsCap ? ', though the quads cap pulls the wild pairs back towards the field' : '';
-  const atcNote =
-    (rules.two === 'natural'
-      ? fiveNatural
-        ? 'With 2s and 5s natural there is no free rank at all: aces lead, and 22 and 55 are ordinary pairs.'
-        : 'With 2s natural there is no free rank upgrade: aces lead, 55 is the one wild pair, and 22 is an ordinary pair.'
-      : fiveNatural
-        ? `Only the 2s are wild here: every 2 starts near the top and 22 is the strongest hand in the game${capNote || ' because a pair of wild 2s already makes quads or better'}, while a 5 is just a 5 and 55 sits among the ordinary pairs.`
-        : `The wild ranks dominate this scale: every 2 and 5 starts near the top, and 22 is the strongest hand in the game${rules.quadsCap ? ', though the quads cap pulls the wild pairs back towards the field' : ' because a pair of wilds already makes quads or better'}.`) +
-    threeNote +
-    fourNote;
+  // The grid's shape depends on which ranks are wild, so the note is read off the rules
+  // rather than written per combination.
+  const wild = [
+    rules.two !== 'natural' ? 2 : null,
+    rules.three !== 'natural' ? 3 : null,
+    rules.four !== 'natural' ? 4 : null,
+    rules.five !== 'natural' ? 5 : null,
+    rules.six === 'broadway' ? 6 : null,
+  ].filter((r): r is number => r !== null);
+  const wildName = wild.map((r) => `${r}s`);
+  const wildNote = wildName.length
+    ? `Wild in this game: ${wildName.slice(0, -1).join(', ')}${wildName.length > 1 ? ' and ' : ''}${wildName[wildName.length - 1]}.`
+    : 'No rank is wild in this game: every hand is a plain short-deck holding.';
+  const capNote =
+    rules.quadsCap && wild.length
+      ? ' The quads cap (rule 9.1) lets a single wild stand for only one card of the four.'
+      : '';
+  const atcNote = wildNote + capNote;
 
   const caption =
     vs === 'atc'
@@ -229,7 +222,7 @@ export default function EquityScreen() {
             <div className="mt-2 border-t border-[#242a31] pt-2 text-[10px] leading-relaxed text-slate-500">
               {vs === 'atc'
                 ? atcNote
-                : 'Against a real opening range the floor rises: the weakest offsuit hands sit in the thirties and forties, and the wild pairs still tower over everything else.'}
+                : 'Against a real opening range the floor rises: even the weakest offsuit hands sit in the thirties and forties.'}
             </div>
           </div>
 

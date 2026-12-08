@@ -124,8 +124,63 @@ export function sixStandard(rules: GameRules): boolean {
   );
 }
 
+/**
+ * Games with a single wild rank (or none at all). Each was solved on its own
+ * at nine stack depths, so these rules read a dataset of their own instead of
+ * the nearest one from the 108-preset grid.
+ */
+const SPECIALS: { key: string; name: string; solved: boolean; rules: Omit<GameRules, 'quadsCap' | 'superWilds'> }[] = [
+  {
+    key: 'allnat',
+    solved: true,
+    name: 'every wild rank natural',
+    rules: { two: 'natural', three: 'natural', four: 'natural', five: 'natural', six: 'natural' },
+  },
+  {
+    key: 'twoonly',
+    solved: true,
+    name: '2s the only wild',
+    rules: { two: 'king', three: 'natural', four: 'natural', five: 'natural', six: 'natural' },
+  },
+  {
+    key: 'threeonly',
+    solved: true,
+    name: '3s the only wild',
+    rules: { two: 'natural', three: 'wild', four: 'natural', five: 'natural', six: 'natural' },
+  },
+  {
+    key: 'fouroonly',
+    solved: true,
+    name: '4s the only wild',
+    rules: { two: 'natural', three: 'natural', four: 'four', five: 'natural', six: 'natural' },
+  },
+  {
+    key: 'fiveonly',
+    solved: true,
+    name: '5s the only wild',
+    rules: { two: 'natural', three: 'natural', four: 'natural', five: 'wild', six: 'natural' },
+  },
+  {
+    key: 'sixonly',
+    solved: true,
+    name: '6s the only wild',
+    rules: { two: 'natural', three: 'natural', four: 'natural', five: 'natural', six: 'broadway' },
+  },
+];
+
 /** The solved dataset these rules should read, with its label. */
 export function resolveDataset(rules: GameRules): { key: string; exact: boolean; name: string } {
+  const special = SPECIALS.find(
+    (s) =>
+      s.solved &&
+      s.rules.two === rules.two &&
+      s.rules.three === rules.three &&
+      s.rules.four === rules.four &&
+      s.rules.five === rules.five &&
+      s.rules.six === rules.six &&
+      rules.quadsCap,
+  );
+  if (special) return { key: special.key, exact: true, name: special.name };
   if (sixStandard(rules)) return { key: 'six', exact: true, name: '6s Broadway wild' };
   const r = resolvePreset(rules);
   return { ...r, name: labelForKey(r.key) };

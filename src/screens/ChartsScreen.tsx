@@ -92,6 +92,14 @@ export default function ChartsScreen() {
 
   // Three limpers need three seats in front of you: SB, BB and UTG never face that.
   const isoNoSeat = kind === 'iso' && limpers === '3' && SEATS.indexOf(seat) < 3;
+  // The isolation solve only exists for the default rule set.
+  const isoStandard =
+    rules.two === 'king' &&
+    rules.three === 'wild' &&
+    rules.four === 'four' &&
+    rules.five === 'wild' &&
+    rules.six === 'natural' &&
+    rules.quadsCap;
   const isoTable = kind === 'iso' && !isoNoSeat ? iso.limpers[limpers]?.[depthKey]?.[seat] : undefined;
   const isoMap = useMemo(() => {
     if (!isoTable) return undefined;
@@ -221,6 +229,12 @@ export default function ChartsScreen() {
               ? `No isolation chart for ${seat} facing three limpers: that needs three seats acting before you, so the chart starts at UTG+2.`
               : `No isolation solve for ${seat} facing ${limpers === '1' ? 'one limper' : limpers === '2' ? 'two limpers' : 'three limpers'} at ${depth} yet.`}
             {!(limpers === '3' && SEATS.indexOf(seat) < 3) && ' Pick a depth that has one.'}
+          </p>
+        )}
+        {kind === 'iso' && !isoStandard && (
+          <p className="mb-3 rounded-lg border border-[#5a4a2a] bg-[#2a2416] px-3 py-2 text-xs text-amber-300/90">
+            Isolation charts exist only for the standard rules (2s not aces, 3s wild, 4s as 4s, 5s wild, 6s natural,
+            quads capped), so these grids ignore your current settings ({presetLabel(rules)}).
           </p>
         )}
         {kind === 'iso' ? (
