@@ -4,7 +4,8 @@ import { labelForKey, presetLabel, resolvePreset } from '../data/presetMeta';
 import { loadPreset } from '../data/presetLoad';
 import { useSettings } from '../settings';
 import { SEATS, combosOf, handName, pctOf } from '../data/hands';
-import { Segmented, cx } from '../components/ui';
+import { Btn, Segmented, cx } from '../components/ui';
+import { PositionFrequencies } from '../components/PositionFrequencies';
 
 /** Index into a Cell, in the order the charts print the actions. */
 const JAM = 0;
@@ -59,6 +60,7 @@ export default function ChartsScreen() {
   const [kind, setKind] = useState<Kind>('rfi');
   const [open, setOpen] = useState<Open>('SB');
   const [hover, setHover] = useState<string | null>(null);
+  const [showFreqs, setShowFreqs] = useState(false);
 
   const depthKey = String(depth);
   /** Every other seat can have opened: any seat may raise, and the hero can act again after it. */
@@ -165,6 +167,17 @@ export default function ChartsScreen() {
 
   return (
     <div className="space-y-4">
+      {showFreqs && (
+        <PositionFrequencies
+          depth={depth}
+          kind={kind}
+          opener={openNow}
+          rfi={RANGES.seats}
+          threeBet={THREE_BET}
+          size={size}
+          onClose={() => setShowFreqs(false)}
+        />
+      )}
       <div className="rounded-xl border border-[#2a2f37] bg-[#15181d] p-4">
         <div className="mb-2 text-sm font-semibold text-slate-200">
           {kind === 'rfi' ? 'Preflop charts — 9-max NLH, ante game' : 'Preflop 3-bet charts — 9-max NLH, ante game'}
@@ -231,6 +244,9 @@ export default function ChartsScreen() {
                 setHover(null);
               }}
             />
+            <Btn size="sm" className="mt-1.5 w-full" onClick={() => setShowFreqs(true)} title="Every position's action frequencies at this stack depth">
+              Position summary
+            </Btn>
           </div>
           {kind === 'rfi' ? (
             <Segmented<Mode>
