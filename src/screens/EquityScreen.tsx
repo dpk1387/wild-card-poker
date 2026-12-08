@@ -1,7 +1,7 @@
-import { use, useState } from 'react';
+import { useState } from 'react';
 import { ATC_COMBOS, ATC_TRIALS } from '../data/atc';
-import { labelForKey, presetLabel, resolvePreset } from '../data/presetMeta';
-import { loadPreset } from '../data/presetLoad';
+import { presetLabel, resolveDataset } from '../data/presetMeta';
+import { usePreset } from '../data/presetLoad';
 import { OPENS, type Depth, type Seat } from '../data/ranges';
 import { useSettings } from '../settings';
 import { RANKS, SEATS, combosOf, handName, pctOf } from '../data/hands';
@@ -29,11 +29,9 @@ const GRID = RANKS.map((_, i) => RANKS.map((__, j) => handName(i, j)));
 
 export default function EquityScreen() {
   const { rules } = useSettings();
-  const { key, exact } = resolvePreset(rules);
-  const preset = use(loadPreset(key));
+  const { key, exact, name: presetName } = resolveDataset(rules);
+  const preset = usePreset(key);
   const atc = preset.atc;
-  const label = labelForKey(key);
-  const presetName = label;
   const THREE_BET = preset.threeBet;
   const RANGES = preset.rfi;
   const [vs, setVs] = useState<Vs>('atc');
@@ -150,7 +148,7 @@ export default function EquityScreen() {
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
           <span className="rounded bg-[#242a31] px-2 py-0.5 font-medium text-slate-300">
             {exact ? 'Solved with ' : 'Showing '}
-            {label}
+            {presetName}
           </span>
           {!exact && (
             <span className="text-amber-300/80">

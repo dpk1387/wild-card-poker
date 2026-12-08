@@ -11,10 +11,10 @@ import { makeCard } from './engine/cards';
 import { Segmented, cx } from './components/ui';
 import { useSettings } from './settings';
 import type { GameRules } from './engine/rules';
-import type { FiveMode, FourMode, ThreeMode, TwoMode } from './engine/rules';
+import type { FiveMode, FourMode, SixMode, ThreeMode, TwoMode } from './engine/rules';
 
 // The suit each wild rank is drawn with in the key: 2s 3h 4d 5c.
-const KEY_SUIT: Record<number, number> = { 2: 3, 3: 2, 4: 1, 5: 0 };
+const KEY_SUIT: Record<number, number> = { 2: 3, 3: 2, 4: 1, 5: 0, 6: 3 };
 
 const TABS = [
   { id: 'table', label: 'Table', el: <TableScreen /> },
@@ -45,6 +45,10 @@ const FIVE_TEXT: Record<FiveMode, string> = {
   wild: 'Copies the rank of any card in the hand or on the board.',
   natural: 'Not wild: a 5 is only ever a 5.',
 };
+const SIX_TEXT: Record<SixMode, string> = {
+  broadway: 'Changes rank only, to T, J, Q, K or A. At most two 6s per hand (rule 3.5).',
+  natural: 'Not wild: a 6 is only ever a 6.',
+};
 
 /** The wild key follows the house rules: every rank line depends on them. */
 function wildHelp(rules: GameRules) {
@@ -53,6 +57,7 @@ function wildHelp(rules: GameRules) {
     { rank: 3, text: THREE_TEXT[rules.three], off: rules.three === 'natural' },
     { rank: 4, text: FOUR_TEXT[rules.four], off: rules.four === 'natural' },
     { rank: 5, text: FIVE_TEXT[rules.five], off: rules.five === 'natural' },
+    { rank: 6, text: SIX_TEXT[rules.six], off: rules.six === 'natural' },
   ];
 }
 
@@ -205,6 +210,18 @@ export default function App() {
                     { value: 'natural', label: '5s natural', title: 'A 5 is never wild; it is only a 5' },
                   ],
                 },
+                {
+                  key: 'six' as const,
+                  title: 'Wild 6s',
+                  options: [
+                    { value: 'natural', label: '6s natural', title: 'A 6 is never wild; it is only a 6' },
+                    {
+                      value: 'broadway',
+                      label: '6s Broadway wild',
+                      title: 'House rule 3.5: a 6 may stand for T, J, Q, K or A, keeping its suit; at most two per hand',
+                    },
+                  ],
+                },
               ] as const
             ).map((row) => {
               const cur = settings.rules[row.key] as string;
@@ -214,7 +231,7 @@ export default function App() {
                   <div className="w-56">
                     <div className="text-xs font-semibold text-slate-200">{row.title}</div>
                     <div className="text-[11px] leading-snug text-slate-500">
-                      {settings.rules[row.key] === 'natural'
+                      {settings.rules[row.key] === 'natural' && row.key !== 'six'
                         ? 'Off: this rank is played exactly as printed.'
                         : row.key === 'two'
                           ? settings.rules.two === 'ace'
@@ -228,7 +245,11 @@ export default function App() {
                               ? settings.rules.four === 'ace'
                                 ? 'A 4 may become an ace even when it completes no straight or flush.'
                                 : 'A 4 changes rank only to complete a straight, flush or straight flush.'
-                              : 'A 5 copies a rank from the hand or the board.'}
+                              : row.key === 'six'
+                                ? settings.rules.six === 'broadway'
+                                  ? 'A 6 may stand for T, J, Q, K or A, never lower, and it keeps its suit. Two per hand at most.'
+                                  : 'A 6 is only ever a 6.'
+                                : 'A 5 copies a rank from the hand or the board.'}
                     </div>
                   </div>
                   <Segmented

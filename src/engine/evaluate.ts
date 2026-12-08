@@ -15,8 +15,8 @@ import { Card, makeCard, rankOf, suitOf } from './cards';
 import { GameRules } from './rules';
 
 /** The evaluator switches each house rule flips; everything else is fixed. */
-type WildRules = Pick<GameRules, 'two' | 'three' | 'four' | 'five' | 'quadsCap'>;
-const NO_RULES: WildRules = { two: 'king', three: 'wild', four: 'four', five: 'wild', quadsCap: false };
+type WildRules = Pick<GameRules, 'two' | 'three' | 'four' | 'five' | 'six' | 'quadsCap'>;
+const NO_RULES: WildRules = { two: 'king', three: 'wild', four: 'four', five: 'wild', six: 'natural', quadsCap: false };
 
 export const HIGH = 0;
 export const PAIR = 1;
@@ -189,6 +189,8 @@ export interface Option {
   idx: Card;
   wild: number;
   bug: number;
+  /** 1 when this reading spends one of the two six-wild slots (rule 3.5). */
+  six?: number;
 }
 
 /** True when this rank has been switched off as a wild card. */
@@ -197,6 +199,7 @@ function natural(rank: number, rules: WildRules): boolean {
   if (rank === 3) return rules.three === 'natural';
   if (rank === 4) return rules.four === 'natural';
   if (rank === 5) return rules.five === 'natural';
+  if (rank === 6) return rules.six !== 'broadway';
   return false;
 }
 
@@ -213,7 +216,7 @@ export function buildOpts(h: Card[], n: number, noWild: boolean, rules: WildRule
     const r = rankOf(c);
     const s = suitOf(c);
     const list: Option[] = [];
-    if (noWild || r > 5 || r < 2 || natural(r, rules)) {
+    if (noWild || r > 6 || r < 2 || natural(r, rules)) {
       list.push({ idx: c, wild: 0, bug: 0 });
     } else if (r === 2) {
       const hi = rules.two === 'ace' ? 14 : 13;
@@ -230,6 +233,10 @@ export function buildOpts(h: Card[], n: number, noWild: boolean, rules: WildRule
       for (let ss = 0; ss < 4; ss++)
         if (ss !== s && suitCnt[ss] >= 4)
           for (let rr = 2; rr <= 14; rr++) if (rr !== 4) list.push({ idx: makeCard(rr, ss), wild: 1, bug: 1 });
+    } else if (r === 6) {
+      // Rule 3.5: a 6 may stand for T to A, keeping its suit.
+      list.push({ idx: c, wild: 0, bug: 0 });
+      for (let rr = 10; rr <= 14; rr++) list.push({ idx: makeCard(rr, s), wild: 1, bug: 0, six: 1 });
     } else {
       list.push({ idx: c, wild: 0, bug: 0 });
       for (let j = 0; j < n; j++) {
@@ -264,6 +271,7 @@ class SubEval {
   ban25 = false;
   wildCap = 3;
   bugCap = 2;
+  sixCap = 2;
   twoAsAce = false;
   fourAsAce = false;
   quadsCap = false;
@@ -309,6 +317,7 @@ class SubEval {
         if (r === 3) can = lo <= 3 && 3 <= hi;
         else if (r === 4) can = true;
         else if (r === 2) can = hi >= 2;
+        else if (r === 6) can = (lo <= 6 && 6 <= hi) || hi >= 10;
         else if (r === 5) {
           can = false;
           for (let rr = lo; rr <= hi; rr++)
@@ -440,7 +449,7 @@ class SubEval {
     }
   }
 
-  go(p: number, w: number, bugs: number): void {
+  go(p: number, w: number, bugs: number, sixes: number): void {
     if (p === this.nslot) {
       this.leaf(w);
       return;
@@ -452,10 +461,11 @@ class SubEval {
       const o = list[i];
       const nw = w + o.wild;
       const nb = bugs + o.bug;
-      if (nw > this.wildCap || nb > this.bugCap) continue;
+      const n6 = sixes + (o.six ? 1 : 0);
+      if (nw > this.wildCap || nb > this.bugCap || n6 > this.sixCap) continue;
       this.cur[pos] = o.idx;
       this.wf[pos] = o.wild;
-      this.go(p + 1, nw, nb);
+      this.go(p + 1, nw, nb, n6);
     }
     this.cur[pos] = this.pr[pos];
     this.wf[pos] = 0;
@@ -495,6 +505,7 @@ export function bestHand(
   ev.opts = opts;
   ev.wildCap = wildCap;
   ev.bugCap = bugCap;
+  ev.sixCap = 2;
   ev.twoAsAce = rules.two === 'ace';
   ev.fourAsAce = rules.four === 'ace';
   ev.quadsCap = rules.quadsCap === true;
@@ -556,7 +567,8 @@ export function bestHand(
               if (r === 4) ev.has4 = true;
               if (r === 2) n2++;
               if (r === 5) n5++;
-              if (!noWild && r >= 2 && r <= 5) ev.slot[ev.nslot++] = i;
+              const sixWild = r === 6 && rules.six === 'broadway';
+              if (!noWild && ((r >= 2 && r <= 5) || sixWild)) ev.slot[ev.nslot++] = i;
             }
             ev.ban25 = n2 > 0 && n5 > 0;
 
@@ -579,7 +591,7 @@ export function bestHand(
 
             ev.reset();
             ev.buildFilter(cards, n);
-            ev.go(0, 0, 0);
+            ev.go(0, 0, 0, 0);
             if (ev.bRank < 0) continue;
             const printed = Array.from(ev.pr);
             const final = Array.from(ev.bCur);

@@ -125,10 +125,11 @@ export function CardSlot({
 }
 
 export function MiniCards({ cards, size = 'xs' }: { cards: Card[]; size?: CardSize }) {
+  const { rules } = useSettings();
   return (
     <span className="inline-flex gap-1">
       {cards.map((c, i) => (
-        <CardFace key={i} card={c} size={size} wild={isWildRank(rankOf(c))} />
+        <CardFace key={i} card={c} size={size} wild={isWildRank(rankOf(c), rules.six)} />
       ))}
     </span>
   );

@@ -112,6 +112,25 @@ export function labelForKey(key: string): string {
 // The 2s rule moves hands the most, then the 3, 4 and 5, then the cap.
 const WEIGHT = [3, 2, 2, 2, 1];
 
+/** House rule 3.5 has one solve, taken with every other switch at its default. */
+export function sixStandard(rules: GameRules): boolean {
+  return (
+    rules.six === 'broadway' &&
+    rules.two === 'king' &&
+    rules.three === 'wild' &&
+    rules.four === 'four' &&
+    rules.five === 'wild' &&
+    rules.quadsCap
+  );
+}
+
+/** The solved dataset these rules should read, with its label. */
+export function resolveDataset(rules: GameRules): { key: string; exact: boolean; name: string } {
+  if (sixStandard(rules)) return { key: 'six', exact: true, name: '6s Broadway wild' };
+  const r = resolvePreset(rules);
+  return { ...r, name: labelForKey(r.key) };
+}
+
 /** The solved preset closest to these rules, and whether it matches exactly. */
 export function resolvePreset(rules: GameRules): { key: string; exact: boolean } {
   const key = presetKey(rules);

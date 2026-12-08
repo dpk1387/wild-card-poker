@@ -1,4 +1,4 @@
-// Isolation charts: hero faces 1 or 2 limpers, everyone behind folds. The
+// Isolation charts: hero faces 1, 2 or 3 limpers, everyone behind folds. The
 // numbers are EV in units (raise 6, call 1, fold 0) for each hand class and
 // seat, from the standard-setting solve. They are fetched, not bundled.
 
@@ -11,7 +11,7 @@ export interface IsoData {
   limpers: Record<string, Record<string, Record<string, Record<string, IsoCell>>>>;
 }
 
-const EMPTY: IsoData = { size: 6, limpers: { '1': {}, '2': {} } };
+const EMPTY: IsoData = { size: 6, limpers: { '1': {}, '2': {}, '3': {} } };
 let cached: Promise<IsoData> | undefined;
 
 export function loadIso(): Promise<IsoData> {

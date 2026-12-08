@@ -1,7 +1,7 @@
 import { use, useMemo, useState } from 'react';
 import { OPENS, THREE_BET_CUT, type Cell, type Depth, type Open, type Seat } from '../data/ranges';
-import { labelForKey, presetLabel, resolvePreset } from '../data/presetMeta';
-import { loadPreset } from '../data/presetLoad';
+import { presetLabel, resolveDataset } from '../data/presetMeta';
+import { usePreset } from '../data/presetLoad';
 import { loadIso } from '../data/iso';
 import { useSettings } from '../settings';
 import { SEATS, combosOf, handName, pctOf } from '../data/hands';
@@ -50,10 +50,9 @@ export default function ChartsScreen() {
   const { rules } = useSettings();
   // Every 2s/3s/4s/quads-cap combination has its own solve; it is fetched the
   // first time the tab shows it.
-  const { key, exact } = resolvePreset(rules);
-  const preset = use(loadPreset(key));
+  const { key, exact, name: presetName } = resolveDataset(rules);
+  const preset = usePreset(key);
   const iso = use(loadIso());
-  const presetName = labelForKey(key);
   const RANGES = preset.rfi;
   const THREE_BET = preset.threeBet;
   const [depth, setDepth] = useState<Depth>(100);
@@ -61,7 +60,7 @@ export default function ChartsScreen() {
   const [mode, setMode] = useState<Mode>('mixed');
   const [kind, setKind] = useState<Kind>('rfi');
   const [open, setOpen] = useState<Open>('SB');
-  const [limpers, setLimpers] = useState<'1' | '2'>('1');
+  const [limpers, setLimpers] = useState<'1' | '2' | '3'>('1');
   const [hover, setHover] = useState<string | null>(null);
   const [showFreqs, setShowFreqs] = useState(false);
 
@@ -217,13 +216,15 @@ export default function ChartsScreen() {
         </div>
         {kind === 'iso' && !isoMap && (
           <p className="mb-3 rounded-lg border border-[#5a4a2a] bg-[#2a2416] px-3 py-2 text-xs text-amber-300/90">
-            No isolation solve for {seat} facing {limpers === '1' ? 'one limper' : 'two limpers'} at {depth} yet.
+            {limpers === '3' && SEATS.indexOf(seat) < 3
+              ? `No isolation chart for ${seat} facing three limpers: that needs three seats acting before you, so the chart starts at UTG+2.`
+              : `No isolation solve for ${seat} facing ${limpers === '1' ? 'one limper' : limpers === '2' ? 'two limpers' : 'three limpers'} at ${depth} yet.`}
             Pick a depth that has one; the rest are still being generated.
           </p>
         )}
         {kind === 'iso' ? (
           <p className="mb-3 text-xs leading-relaxed text-slate-400">
-            You are <span className="text-slate-300">{seat}</span> with {limpers === '1' ? 'one limper' : 'two limpers'}{' '}
+            You are <span className="text-slate-300">{seat}</span> with {limpers === '1' ? 'one limper' : limpers === '2' ? 'two limpers' : 'three limpers'}{' '}
             in front of you; everyone behind has folded. Each limper holds the limp range its own seat solved at this
             depth. Raising costs {isoSize} into a pot of {pot + Number(limpers) * isoSize}, and the limpers call it.
             The chart is an EV comparison, not a frequency cut: a hand raises when raising beats calling, calls when
@@ -290,10 +291,11 @@ export default function ChartsScreen() {
           {kind === 'iso' && (
             <div>
               <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Limpers</div>
-              <Segmented<'1' | '2'>
+              <Segmented<'1' | '2' | '3'>
                 options={[
                   { value: '1', label: '1', title: 'One limper in front of you' },
                   { value: '2', label: '2', title: 'Two limpers in front of you' },
+                  { value: '3', label: '3', title: 'Three limpers in front of you (UTG+2 and later)' },
                 ]}
                 value={limpers}
                 onChange={(k) => {
@@ -346,7 +348,7 @@ export default function ChartsScreen() {
                   kind === 'rfi'
                     ? RANGES.seats[s]?.[depthKey] ? s : `${s} is not solved at this depth`
                     : kind === 'iso'
-                      ? `You are ${s}, facing ${limpers === '1' ? 'one limper' : 'two limpers'} in front of you`
+                      ? `You are ${s}, facing ${limpers === '1' ? 'one limper' : limpers === '2' ? 'two limpers' : 'three limpers'} in front of you`
                       : `You are ${s}: the chart is set by the opener in the Open row`,
               }))}
               value={seat}
@@ -359,7 +361,7 @@ export default function ChartsScreen() {
         </div>
         <div className="mt-2 text-[11px] text-slate-500">
           {kind === 'iso'
-            ? `${seat} with ${limpers === '1' ? 'one limper' : 'two limpers'} at ${depth} deep — EV of raising ${isoSize}, calling 1 or folding, against the limp ranges those seats solved.`
+            ? `${seat} with ${limpers === '1' ? 'one limper' : limpers === '2' ? 'two limpers' : 'three limpers'} at ${depth} deep — EV of raising ${isoSize}, calling 1 or folding, against the limp ranges those seats solved.`
             : kind === '3bet'
             ? openNow
               ? `${seat} facing a ${openNow} open at ${depth} deep — equity against ${openNow}'s opening range, cut into 3-bet / call / fold. Every seat facing the same open reads the same column.`
