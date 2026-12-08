@@ -253,9 +253,11 @@ setLadder(true);
 
 // --- the quads cap: four of a kind may use at most one wild -----------
 {
-  const CAP = { ...DEFAULT_RULES, quadsCap: true };
+  const CAP = DEFAULT_RULES;
+  const OPEN = { ...DEFAULT_RULES, quadsCap: false };
   const quadsPair = parseCards('Ks Kh 5c 5d 9c')!; // two 5s as kings
-  ok(bestHand(quadsPair, 5, 0, false, 3, 2, DEFAULT_RULES)!.cat === QUADS, 'quads may use two wilds by default');
+  ok(bestHand(quadsPair, 5, 0, false, 3, 2, OPEN)!.cat === QUADS, 'with the cap off quads may use two wilds');
+  ok(bestHand(quadsPair, 5, 0, false, 3, 2, DEFAULT_RULES)!.cat === FULL_HOUSE, 'the quads cap is on by default');
   ok(
     bestHand(quadsPair, 5, 0, false, 3, 2, CAP)!.cat === FULL_HOUSE,
     'with the quads cap the same hand falls back to a full house',

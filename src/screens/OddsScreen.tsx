@@ -6,7 +6,7 @@ const NOTES: Record<string, string> = {
   'Royal flush': 'A royal is reachable by a 3 only when the suit is already there; a wild 2 or 5 can supply the missing rank.',
   'Straight flush': 'The 4 bug is what makes this reachable without a straight-up suited run.',
   'Five of a kind': 'Impossible naturally with one deck. Every single one needs a wild card.',
-  'Four of a kind': 'Wild-heavy: a pair plus two wilds is the cheap route, which is why the quads cap matters.',
+  'Four of a kind': 'Wild-heavy: a pair plus two wilds is the cheap route, which is why quads are capped at one wild.',
   'Full house': 'Still mostly natural, but a wild pair on a paired board gets there for free.',
   Flush: 'The 3s are the flush engine here: three suit wilds plus two suited cards makes a flush.',
   Straight: 'The easiest category for a lone bug to reach, and the one that eats most of the wild budget.',
@@ -188,7 +188,7 @@ export default function OddsScreen() {
         <Panel title="Why quads need a cap">
           <p className="text-xs leading-relaxed text-slate-400">
             Four of a kind is {pct(SEVEN[3].wild / SEVEN[3].total, 0)} wild-assisted and makes up {pct(SEVEN[3].total / TOTAL_7, 1)} of all seven-card deals, behind only
-            straight, flush and full house. Two wilds plus any pair is enough, so without a cap quads stop meaning anything. Limiting quads to one wild is the single
+            straight, flush and full house. Two wilds plus any pair is enough, so without a cap quads stop meaning anything. Limiting quads to one wild (rule 9.1, on by default) is the single
             most load-bearing rule in the set.
           </p>
         </Panel>

@@ -2,6 +2,7 @@ import { use, useMemo, useState } from 'react';
 import { OPENS, THREE_BET_CUT, type Cell, type Depth, type Open, type Seat } from '../data/ranges';
 import { labelForKey, presetLabel, resolvePreset } from '../data/presetMeta';
 import { loadPreset } from '../data/presetLoad';
+import { loadIso } from '../data/iso';
 import { useSettings } from '../settings';
 import { SEATS, combosOf, handName, pctOf } from '../data/hands';
 import { Btn, Segmented, cx } from '../components/ui';
@@ -43,7 +44,7 @@ const fmt = (v: number) => (v < BANNED ? '\u2014' : v.toFixed(2));
 const pct1 = (v: number) => pctOf(v);
 
 type Mode = 'pure' | 'mixed';
-type Kind = 'rfi' | '3bet';
+type Kind = 'rfi' | '3bet' | 'iso';
 
 export default function ChartsScreen() {
   const { rules } = useSettings();
@@ -51,6 +52,7 @@ export default function ChartsScreen() {
   // first time the tab shows it.
   const { key, exact } = resolvePreset(rules);
   const preset = use(loadPreset(key));
+  const iso = use(loadIso());
   const presetName = labelForKey(key);
   const RANGES = preset.rfi;
   const THREE_BET = preset.threeBet;
@@ -59,6 +61,7 @@ export default function ChartsScreen() {
   const [mode, setMode] = useState<Mode>('mixed');
   const [kind, setKind] = useState<Kind>('rfi');
   const [open, setOpen] = useState<Open>('SB');
+  const [limpers, setLimpers] = useState<'1' | '2'>('1');
   const [hover, setHover] = useState<string | null>(null);
   const [showFreqs, setShowFreqs] = useState(false);
 
@@ -88,17 +91,26 @@ export default function ChartsScreen() {
     return out;
   }, [eq3]);
 
-  const pureMap = kind === 'rfi' ? range?.pure : chart3;
-  const mixMap = kind === 'rfi' ? range?.mix : chart3;
+  const isoTable = kind === 'iso' ? iso.limpers[limpers]?.[depthKey]?.[seat] : undefined;
+  const isoMap = useMemo(() => {
+    if (!isoTable) return undefined;
+    const out: Record<string, Cell> = {};
+    for (const [name, [r, c, f]] of Object.entries(isoTable)) out[name] = [BANNED3, r, c, f];
+    return out;
+  }, [isoTable]);
+
+  const pureMap = kind === 'rfi' ? range?.pure : kind === '3bet' ? chart3 : isoMap;
+  const mixMap = kind === 'rfi' ? range?.mix : kind === '3bet' ? chart3 : isoMap;
   const size = RANGES.size;
   const pot = RANGES.pot;
   const raiseLabel = `Raise ${size}`;
   const jamOffered = kind === 'rfi' && depth <= 50;
   const shownActions: Action[] = kind === 'rfi' ? ACTIONS : ACTIONS.filter((a) => a !== 'jam');
+  const isoSize = iso.size;
   const label: Record<Action, string> = {
     jam: 'All-in',
-    raise: kind === '3bet' ? '3-bet' : raiseLabel,
-    call: kind === '3bet' ? 'Call' : 'Call / Check',
+    raise: kind === '3bet' ? '3-bet' : kind === 'iso' ? `Raise ${isoSize}` : raiseLabel,
+    call: kind === '3bet' ? 'Call' : kind === 'iso' ? 'Call' : 'Call / Check',
     fold: 'Fold',
   };
 
@@ -162,15 +174,17 @@ export default function ChartsScreen() {
         ? ACTIONS.map((a, i) => [a, hoverMix[i]] as const)
         : ACTIONS.map((a, i) => [a, hovered?.[i] ?? 0] as const)
       ).map(([a, v]) => [a, v] as [Action, number]);
-  const hoverText = (v: number) => (isThree ? (v > 0 ? 'yes' : '—') : mode === 'mixed' && hoverMix ? pct1(v) : fmt(v));
-  const hoverFrac = (v: number) => (isThree ? v : mode === 'mixed' && hoverMix ? v : Math.min(1, v / 20));
+  const hoverText = (v: number) =>
+    isThree ? (v > 0 ? 'yes' : '—') : kind === 'iso' ? fmt(v) : mode === 'mixed' && hoverMix ? pct1(v) : fmt(v);
+  const hoverFrac = (v: number) =>
+    isThree ? v : kind === 'iso' ? Math.min(1, Math.max(0, v / 10)) : mode === 'mixed' && hoverMix ? v : Math.min(1, v / 20);
 
   return (
     <div className="space-y-4">
       {showFreqs && (
         <PositionFrequencies
           depth={depth}
-          kind={kind}
+          kind={kind === '3bet' ? '3bet' : 'rfi'}
           opener={openNow}
           rfi={RANGES.seats}
           threeBet={THREE_BET}
@@ -180,7 +194,11 @@ export default function ChartsScreen() {
       )}
       <div className="rounded-xl border border-[#2a2f37] bg-[#15181d] p-4">
         <div className="mb-2 text-sm font-semibold text-slate-200">
-          {kind === 'rfi' ? 'Preflop charts — 9-max NLH, ante game' : 'Preflop 3-bet charts — 9-max NLH, ante game'}
+          {kind === 'rfi'
+            ? 'Preflop charts — 9-max NLH, ante game'
+            : kind === '3bet'
+              ? 'Preflop 3-bet charts — 9-max NLH, ante game'
+              : 'Isolation charts — 9-max NLH, ante game'}
         </div>
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
           <span className="rounded bg-[#242a31] px-2 py-0.5 font-medium text-slate-300">
@@ -194,7 +212,16 @@ export default function ChartsScreen() {
             </span>
           )}
         </div>
-        {kind === 'rfi' ? (
+        {kind === 'iso' ? (
+          <p className="mb-3 text-xs leading-relaxed text-slate-400">
+            You are <span className="text-slate-300">{seat}</span> with {limpers === '1' ? 'one limper' : 'two limpers'}{' '}
+            in front of you; everyone behind has folded. Each limper holds the limp range its own seat solved at this
+            depth. Raising costs {isoSize} into a pot of {pot + Number(limpers) * isoSize}, and the limpers call it.
+            The chart is an EV comparison, not a frequency cut: a hand raises when raising beats calling, calls when
+            calling beats folding, and folds only when the call loses money — which, with nine antes in the pot and one
+            unit to call, is rare. There is no all-in column and no mixed view.
+          </p>
+        ) : kind === 'rfi' ? (
           <p className="mb-3 text-xs leading-relaxed text-slate-400">
             One equilibrium, solved at each stack depth: a {pot}-unit starting pot (one ante each plus a button ante)
             and {RANGES.depths.join(', ')} units behind. <span className="text-slate-300">Pure</span> gives each hand
@@ -222,6 +249,7 @@ export default function ChartsScreen() {
               options={[
                 { value: 'rfi', label: 'RFI', title: 'Raise first in: nobody has opened ahead of you' },
                 { value: '3bet', label: '3-bet', title: 'Someone opened ahead of you: 3-bet, call or fold' },
+                { value: 'iso', label: 'ISO', title: 'Limpers ahead of you: raise to isolate, call or fold' },
               ]}
               value={kind}
               onChange={(k) => {
@@ -244,10 +272,28 @@ export default function ChartsScreen() {
                 setHover(null);
               }}
             />
-            <Btn size="sm" className="mt-1.5 w-full" onClick={() => setShowFreqs(true)} title="Every position's action frequencies at this stack depth">
-              Position summary
-            </Btn>
+            {kind !== 'iso' && (
+              <Btn size="sm" className="mt-1.5 w-full" onClick={() => setShowFreqs(true)} title="Every position's action frequencies at this stack depth">
+                Position summary
+              </Btn>
+            )}
           </div>
+          {kind === 'iso' && (
+            <div>
+              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Limpers</div>
+              <Segmented<'1' | '2'>
+                options={[
+                  { value: '1', label: '1', title: 'One limper in front of you' },
+                  { value: '2', label: '2', title: 'Two limpers in front of you' },
+                ]}
+                value={limpers}
+                onChange={(k) => {
+                  setLimpers(k);
+                  setHover(null);
+                }}
+              />
+            </div>
+          )}
           {kind === 'rfi' ? (
             <Segmented<Mode>
               options={[
@@ -257,7 +303,7 @@ export default function ChartsScreen() {
               value={mode}
               onChange={setMode}
             />
-          ) : (
+          ) : kind === '3bet' ? (
             <div>
               <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Open</div>
               <Segmented<Open>
@@ -275,10 +321,12 @@ export default function ChartsScreen() {
                 }}
               />
             </div>
-          )}
+          ) : null}
           <div>
-            {kind === '3bet' && (
-              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Your seat</div>
+            {kind !== 'rfi' && (
+              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                {kind === 'iso' ? 'Your seat' : 'Your seat'}
+              </div>
             )}
             <Segmented<Seat>
               options={SEATS.map((s) => ({
@@ -288,7 +336,9 @@ export default function ChartsScreen() {
                 title:
                   kind === 'rfi'
                     ? RANGES.seats[s]?.[depthKey] ? s : `${s} is not solved at this depth`
-                    : `You are ${s}: the chart is set by the opener in the Open row`,
+                    : kind === 'iso'
+                      ? `You are ${s}, facing ${limpers === '1' ? 'one limper' : 'two limpers'} in front of you`
+                      : `You are ${s}: the chart is set by the opener in the Open row`,
               }))}
               value={seat}
               onChange={(s) => {
@@ -299,7 +349,9 @@ export default function ChartsScreen() {
           </div>
         </div>
         <div className="mt-2 text-[11px] text-slate-500">
-          {kind === '3bet'
+          {kind === 'iso'
+            ? `${seat} with ${limpers === '1' ? 'one limper' : 'two limpers'} at ${depth} deep — EV of raising ${isoSize}, calling 1 or folding, against the limp ranges those seats solved.`
+            : kind === '3bet'
             ? openNow
               ? `${seat} facing a ${openNow} open at ${depth} deep — equity against ${openNow}'s opening range, cut into 3-bet / call / fold. Every seat facing the same open reads the same column.`
               : 'Pick the seat that opened.'
@@ -392,7 +444,9 @@ export default function ChartsScreen() {
               </li>
             </ul>
             <div className="mt-2 border-t border-[#242a31] pt-2 text-[10px] leading-relaxed text-slate-500">
-              {kind === '3bet'
+              {kind === 'iso'
+                ? 'Colour is the action with the higher EV: raising when it beats calling, calling when calling beats folding. Hover a hand to see the two EVs in units; the wilds are the hands that gain most from the raise.'
+                : kind === '3bet'
                 ? 'Every class is ordered by its equity against the opener\u2019s range and cut by combos, so it is one band of hands, not a mix: the wilds sort to the top.'
                 : mode === 'mixed'
                   ? 'Mixed paints each hand with its frequency split, left to right: all-in, raise, call, fold. A hand only mixes when the EV gap between its actions is inside the sampling noise.'

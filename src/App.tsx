@@ -245,7 +245,7 @@ export default function App() {
                 <div className="text-xs font-semibold text-slate-200">Quads cap</div>
                 <div className="text-[11px] leading-snug text-slate-500">
                   {settings.rules.quadsCap
-                    ? 'Four of a kind may use at most one wild card (rule 9.1).'
+                    ? 'Four of a kind may use at most one wild card (rule 9.1, the default).'
                     : 'Four of a kind may use up to the normal three wilds.'}
                 </div>
               </div>
@@ -253,7 +253,7 @@ export default function App() {
                 value={settings.rules.quadsCap ? 'on' : 'off'}
                 onChange={(v) => settings.setRules({ ...settings.rules, quadsCap: v === 'on' })}
                 options={[
-                  { value: 'off', label: 'Disabled', title: 'The core rules: a quad may be made with wilds' },
+                  { value: 'off', label: 'Disabled', title: 'No cap: a quad may be made with two or three wilds' },
                   { value: 'on', label: 'Enabled', title: 'Rule 9.1: four of a kind uses at most one wild card' },
                 ]}
               />

@@ -113,10 +113,10 @@ Compare hands in this order, stopping at the first difference:
 **8.21** FIVE ACES NEED ONE ACCOUNT. A-A-A-2-5 is four aces, not five: the 5 may copy the ace, but to reach five aces the 2 would also have to represent an ace, which is banned. The same hand read with only the 5 wild is four aces.  
 **8.22** FOUR NATURAL 3s ARE QUADS. 3-3-3-3 plus any fifth card is a natural four of a kind with zero wilds. Those 3s could also be read as a flush, but the player must take the stronger category.
 
-## 9\. OPTIONAL VARIANTS (not yet part of the core rules)
+## 9\. HOUSE RULES (in force)
 
-**9.1**  QUADS CAP. "Four of a kind may use at most one wild card; five of a kind may use at most two." This reduces quads from about 1 in 9 hands to about 1 in 30, and would move five of a kind above the straight flush in section 6, since five of a kind would then be the rarer hand.  
-**9.2**  FULL-HOUSE / FLUSH ORDER. The core rules put a full house above a flush. Measured frequencies in seven-card hands agree: full house 15.4%, flush 16.7%. If 9.1 is adopted, the flush becomes the rarer hand (17.2% against 22.3%) and swapping the two makes the ladder follow rarity.
+**9.1**  QUADS CAP - ON. "Four of a kind may use at most one wild card; five of a kind may use at most two." This is part of the game, not an option: it reduces quads from about 1 in 9 hands to about 1 in 30, so quads reads as a real hand again instead of the commonest strong one. Five of a kind is left uncapped, so the ladder in section 6 does not move. The frequency tables in section 6 were counted with the cap off; with the cap on, quads is about 3.4% of seven-card hands.  
+**9.2**  FULL-HOUSE / FLUSH ORDER. The core rules put a full house above a flush. Measured frequencies in seven-card hands agree: full house 15.4%, flush 16.7%. With 9.1 in force, the flush becomes the rarer hand (17.2% against 22.3%) and swapping the two would make the ladder follow rarity; the order is left as it is.
 
 ## 10\. ADAPTATIONS FOR OTHER VARIANTS
 

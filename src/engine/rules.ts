@@ -24,8 +24,8 @@ export interface GameRules {
   /** Super Hold'em wild cap: one wild, or two wilds of which one may be a bug. */
   superWilds: 1 | 2;
   /**
-   * Rule 9.1 in part: four of a kind may use at most one wild card. Five of a
-   * kind is left alone, so the ladder does not move.
+   * Rule 9.1: four of a kind may use at most one wild card. Five of a kind is
+   * left alone, so the ladder does not move. On by default.
    */
   quadsCap: boolean;
 }
@@ -36,7 +36,8 @@ export const DEFAULT_RULES: GameRules = {
   four: 'four',
   five: 'wild',
   superWilds: 1,
-  quadsCap: false,
+  // Rule 9.1 is in force: four of a kind may use at most one wild card.
+  quadsCap: true,
 };
 
 const TWO: TwoMode[] = ['ace', 'king', 'natural'];
