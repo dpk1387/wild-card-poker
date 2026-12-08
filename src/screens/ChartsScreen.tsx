@@ -132,16 +132,19 @@ export default function ChartsScreen() {
   // Pure counts each hand once, at its best action. Mixed adds up the
   // frequencies, so a hand that folds 30% and calls 70% adds 0.3 and 0.7 of
   // its combos: the two totals still sum to the same 1,326.
+  // Only the RFI solve has an average strategy to mix; ISO and 3-bet are EV
+  // or equity comparisons, so they always read as pure.
+  const useMix = kind === 'rfi' && mode === 'mixed';
   const summary = useMemo(() => {
     const by: Record<Action, number> = { jam: 0, raise: 0, call: 0, fold: 0 };
     if (pureMap)
       for (const [name, cell] of Object.entries(pureMap)) {
         const m = mixMap?.[name];
-        if (mode === 'mixed' && m) ACTIONS.forEach((a, i) => (by[a] += m[i] * combosOf(name)));
+        if (useMix && m) ACTIONS.forEach((a, i) => (by[a] += m[i] * combosOf(name)));
         else by[decide(cell).action] += combosOf(name);
       }
     return by;
-  }, [pureMap, mixMap, mode]);
+  }, [pureMap, mixMap, useMix]);
 
   const pct = (n: number) => `${+((100 * n) / 1326).toFixed(1)}`;
   const combos = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
@@ -170,14 +173,14 @@ export default function ChartsScreen() {
         ['call', CALL],
         ['fold', FOLD],
       ] as Array<[Action, number]>).map(([a, i]) => [a, (hovered?.[i] ?? 0) > 0 ? 1 : 0])
-    : (mode === 'mixed' && hoverMix
+    : (useMix && hoverMix
         ? ACTIONS.map((a, i) => [a, hoverMix[i]] as const)
         : ACTIONS.map((a, i) => [a, hovered?.[i] ?? 0] as const)
       ).map(([a, v]) => [a, v] as [Action, number]);
   const hoverText = (v: number) =>
-    isThree ? (v > 0 ? 'yes' : '—') : kind === 'iso' ? fmt(v) : mode === 'mixed' && hoverMix ? pct1(v) : fmt(v);
+    isThree ? (v > 0 ? 'yes' : '—') : kind === 'iso' ? fmt(v) : useMix && hoverMix ? pct1(v) : fmt(v);
   const hoverFrac = (v: number) =>
-    isThree ? v : kind === 'iso' ? Math.min(1, Math.max(0, v / 10)) : mode === 'mixed' && hoverMix ? v : Math.min(1, v / 20);
+    isThree ? v : kind === 'iso' ? Math.min(1, Math.max(0, v / 10)) : useMix && hoverMix ? v : Math.min(1, v / 20);
 
   return (
     <div className="space-y-4">
@@ -212,6 +215,12 @@ export default function ChartsScreen() {
             </span>
           )}
         </div>
+        {kind === 'iso' && !isoMap && (
+          <p className="mb-3 rounded-lg border border-[#5a4a2a] bg-[#2a2416] px-3 py-2 text-xs text-amber-300/90">
+            No isolation solve for {seat} facing {limpers === '1' ? 'one limper' : 'two limpers'} at {depth} yet.
+            Pick a depth that has one; the rest are still being generated.
+          </p>
+        )}
         {kind === 'iso' ? (
           <p className="mb-3 text-xs leading-relaxed text-slate-400">
             You are <span className="text-slate-300">{seat}</span> with {limpers === '1' ? 'one limper' : 'two limpers'}{' '}
@@ -448,7 +457,7 @@ export default function ChartsScreen() {
                 ? 'Colour is the action with the higher EV: raising when it beats calling, calling when calling beats folding. Hover a hand to see the two EVs in units; the wilds are the hands that gain most from the raise.'
                 : kind === '3bet'
                 ? 'Every class is ordered by its equity against the opener\u2019s range and cut by combos, so it is one band of hands, not a mix: the wilds sort to the top.'
-                : mode === 'mixed'
+                : useMix
                   ? 'Mixed paints each hand with its frequency split, left to right: all-in, raise, call, fold. A hand only mixes when the EV gap between its actions is inside the sampling noise.'
                   : 'One colour, one action: the highest-EV choice. Where two actions are within noise of each other that pick is close to a coin flip, so read the Mixed view for the stable answer.'}{' '}
               The button and the blinds do not open wider than the seats in front of them: with no post-flop betting a
@@ -498,6 +507,8 @@ export default function ChartsScreen() {
       <p className="text-[11px] leading-relaxed text-slate-500">
         {kind === 'rfi'
           ? 'One model, nine stack depths. Because nobody can bet after the flop here, an open shove only exists while the stack is a few pots deep: at 75 and above it is not offered, and the chart is raise, call or fold. At 50 and 25 the shove takes over and the raise nearly disappears. These are not claims about your table — how often the players behind call moves the call column a lot; the ordering of hands barely moves at all.'
+          : kind === 'iso'
+          ? 'The evs are the value of each line with no betting after the flop: raising builds a pot the limpers must defend against, calling keeps it small, and folding is zero. A hand that folds has a call that loses money, so with nine antes in the middle and one unit to call, almost everything continues — the interesting part is which hands prefer to raise, and the wilds dominate that list because the extra equity they add is worth more in a bigger pot. The limpers call with the exact range each of their seats solved at this depth, and the model does not price a raise war after your isolation.'
           : 'Every seat is here, and the hero can be any of the nine: the chart is set by the seat that opened, because the field behind is folded and the model ends at the 3-bet, so the hero\u2019s own position never enters the number. The call band is the widest guess in the model: the solver here prices no post-flop betting, so a call is worth what the hand realises after the flop, and the cut at ' +
             (100 * THREE_BET_CUT.call).toFixed(0) +
             '% of combos stands in for that. Read the 3-bet band as the hands worth taking to war and the call band as the rest that is too strong to fold.'}
