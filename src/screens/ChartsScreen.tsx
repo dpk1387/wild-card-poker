@@ -90,7 +90,9 @@ export default function ChartsScreen() {
     return out;
   }, [eq3]);
 
-  const isoTable = kind === 'iso' ? iso.limpers[limpers]?.[depthKey]?.[seat] : undefined;
+  // Three limpers need three seats in front of you: SB, BB and UTG never face that.
+  const isoNoSeat = kind === 'iso' && limpers === '3' && SEATS.indexOf(seat) < 3;
+  const isoTable = kind === 'iso' && !isoNoSeat ? iso.limpers[limpers]?.[depthKey]?.[seat] : undefined;
   const isoMap = useMemo(() => {
     if (!isoTable) return undefined;
     const out: Record<string, Cell> = {};
@@ -204,10 +206,9 @@ export default function ChartsScreen() {
         </div>
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
           <span className="rounded bg-[#242a31] px-2 py-0.5 font-medium text-slate-300">
-            {exact ? 'Solved with ' : 'Showing '}
-            {presetName}
+            {kind === 'iso' ? 'Solved for the standard rules' : `${exact ? 'Solved with ' : 'Showing '}${presetName}`}
           </span>
-          {!exact && (
+          {!exact && kind !== 'iso' && (
             <span className="text-amber-300/80">
               Your settings ({presetLabel(rules)}) have no solve of their own yet, so these grids belong to the
               closest combination that does, {presetName}.
@@ -219,7 +220,7 @@ export default function ChartsScreen() {
             {limpers === '3' && SEATS.indexOf(seat) < 3
               ? `No isolation chart for ${seat} facing three limpers: that needs three seats acting before you, so the chart starts at UTG+2.`
               : `No isolation solve for ${seat} facing ${limpers === '1' ? 'one limper' : limpers === '2' ? 'two limpers' : 'three limpers'} at ${depth} yet.`}
-            Pick a depth that has one; the rest are still being generated.
+            {!(limpers === '3' && SEATS.indexOf(seat) < 3) && ' Pick a depth that has one.'}
           </p>
         )}
         {kind === 'iso' ? (
