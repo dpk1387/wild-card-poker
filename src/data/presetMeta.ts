@@ -86,6 +86,7 @@ export const SOLVED: string[] = [
   'king_uncounted_ace_cap',
   'king_uncounted_ace_cap_5nat',
   'king_uncounted_natural_flat',
+  'king_uncounted_natural_flat_5nat',
 ];
 
 export const SOLVED_KEYS: string[] = ALL_KEYS.filter((k) => SOLVED.includes(k));
