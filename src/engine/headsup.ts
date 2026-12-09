@@ -44,6 +44,31 @@ function pairsOf(hero: Combo[], rival: Combo[]): Array<[Combo, Combo]> {
   return out;
 }
 
+export interface Matchup {
+  /** The legal (your combo, their combo) pairs. */
+  pairs: Array<[Combo, Combo]>;
+  /** Their combos in all. */
+  combos: number;
+  /** How many of their combos survive your blockers, for each combo of yours. */
+  live: number;
+}
+
+/**
+ * The blocker accounting for one cell. A combo of theirs that shares a card with
+ * one of yours cannot be dealt, so it is dropped; every surviving pair counts
+ * once, which makes the cell the flat average over the deals that can actually
+ * happen rather than an average over class names.
+ */
+export function matchupOf(heroName: string, rivalName: string): Matchup {
+  const hero = combosOfClass(heroName);
+  const rival = combosOfClass(rivalName);
+  const pairs = pairsOf(hero, rival);
+  // Both classes are suit-symmetric, so every one of your combos keeps the same
+  // number of theirs; the first one is the number for the whole cell.
+  const live = hero.length ? Math.round(pairs.length / hero.length) : 0;
+  return { pairs, combos: rival.length, live };
+}
+
 /** mulberry32, the same generator the equity worker uses. */
 function rng32(seed: number): () => number {
   let a = seed >>> 0;
@@ -57,9 +82,16 @@ function rng32(seed: number): () => number {
 }
 
 export interface CellResult {
-  /** Hero's share of the pot, chops split. */
+  /** `rival`'s share of the pot, chops split. */
   share: number;
+  /** `rival` wins outright, loses outright, or chops, as fractions of the boards. */
+  win: number;
+  loss: number;
+  chop: number;
   boards: number;
+  /** Their combos, and how many survive your blockers. */
+  combos: number;
+  live: number;
 }
 
 /**
@@ -98,11 +130,16 @@ export function cellEquity(
   seed: number,
 ): CellResult {
   setLadder(fhOverFlush);
-  const pairs = pairsOf(combosOfClass(heroName), combosOfClass(rivalName));
-  if (!pairs.length) return { share: 0, boards: 0 };
+  const m = matchupOf(heroName, rivalName);
+  if (!m.pairs.length) {
+    return { share: 0, win: 0, loss: 0, chop: 0, boards: 0, combos: m.combos, live: 0 };
+  }
+  const pairs = m.pairs;
   const per = Math.max(1, Math.round(boards / pairs.length));
   const hole: Card[] = new Array(2);
   let won = 0;
+  let lost = 0;
+  let chopped = 0;
   let total = 0;
 
   for (let p = 0; p < pairs.length; p++) {
@@ -122,8 +159,18 @@ export function cellEquity(
       if (!hv || !rv) continue;
       const cmp = compareHands(hv, rv);
       if (cmp > 0) won += 1;
-      else if (cmp === 0) won += 0.5;
+      else if (cmp === 0) chopped += 1;
+      else lost += 1;
     }
   }
-  return { share: total ? won / total : 0, boards: total };
+  const n = total || 1;
+  return {
+    share: (won + chopped / 2) / n,
+    win: won / n,
+    loss: lost / n,
+    chop: chopped / n,
+    boards: total,
+    combos: m.combos,
+    live: m.live,
+  };
 }

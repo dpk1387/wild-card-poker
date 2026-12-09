@@ -8,6 +8,37 @@ const GRID = RANKS.map((_, i) => RANKS.map((__, j) => handName(i, j)));
 const NAMES = GRID.flat();
 const BOARDS = 1200;
 
+interface Cell {
+  share: number;
+  win: number;
+  loss: number;
+  chop: number;
+  combos: number;
+  live: number;
+  boards: number;
+}
+
+const pct1 = (frac: number): string => `${(100 * frac).toFixed(1)}%`;
+
+const WIN = '#2E7A54';
+const CHOP = '#3D729E';
+const LOSS = '#7A2226';
+const TRIO: Array<[string, 'win' | 'chop' | 'loss', string]> = [
+  ['Win', 'win', WIN],
+  ['Chop', 'chop', CHOP],
+  ['Loss', 'loss', LOSS],
+];
+
+/** Where the blocked combos went: a combo sharing a card with yours cannot be dealt. */
+function blockerNote(cell: Cell): string {
+  const dead = cell.combos - cell.live;
+  if (!cell.combos) return 'No combo of this hand can be dealt alongside yours.';
+  if (!dead) return `All ${cell.combos} of its combos are live: nothing in your hand blocks it.`;
+  const live = cell.live === 1 ? '1 of its combos is live' : `${cell.live} of its ${cell.combos} combos are live`;
+  if (dead === 1) return `${live}; the last one shares a card with your hand and cannot be dealt.`;
+  return `${live}; the other ${dead} share a card with your hand and cannot be dealt.`;
+}
+
 /** Colours run maroon → steel blue → green, the same scale the Equity tab uses. */
 function heat(frac: number): string {
   const stops: Array<[number, [number, number, number]]> = [
@@ -25,14 +56,14 @@ function heat(frac: number): string {
 }
 
 /** One computed column, keyed by the rules, the ladder and the hand. */
-const CACHE = new Map<string, Array<number | null>>();
+const CACHE = new Map<string, Array<Cell | null>>();
 const CACHE_MAX = 24;
 
 export default function MatchupScreen() {
   const { rules } = useSettings();
   const [fhOverFlush, setFhOverFlush] = useState(true);
   const [hero, setHero] = useState('AA');
-  const [cells, setCells] = useState<Array<number | null>>(() => new Array(169).fill(null));
+  const [cells, setCells] = useState<Array<Cell | null>>(() => new Array(169).fill(null));
   const [hover, setHover] = useState<string | null>(null);
   const rk = `${ruleKey(rules)}|${fhOverFlush ? 'fh' : 'fl'}|${hero}`;
 
@@ -42,7 +73,7 @@ export default function MatchupScreen() {
       setCells(hit.slice());
       return;
     }
-    const out: Array<number | null> = new Array(169).fill(null);
+    const out: Array<Cell | null> = new Array(169).fill(null);
     setCells(out.slice());
 
     const n = Math.max(1, Math.min(4, (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4));
@@ -60,9 +91,9 @@ export default function MatchupScreen() {
       workers.push(worker);
       worker.onmessage = (ev: MessageEvent) => {
         if (cancelled) return;
-        const msg = ev.data as { type: string; index?: number; share?: number };
-        if (msg.type === 'cell' && msg.index !== undefined && msg.share !== undefined) {
-          out[msg.index] = msg.share;
+        const msg = ev.data as { type: string; index?: number; cell?: Cell };
+        if (msg.type === 'cell' && msg.index !== undefined && msg.cell) {
+          out[msg.index] = msg.cell;
           setCells(out.slice());
         } else if (msg.type === 'done') {
           done++;
@@ -98,19 +129,21 @@ export default function MatchupScreen() {
 
   const filled = cells.reduce<number>((n, v) => n + (v === null ? 0 : 1), 0);
   const ready = filled === 169;
-  const known = cells.filter((v): v is number => v !== null);
+  const known = cells.filter((v): v is Cell => v !== null).map((v) => v.share);
   const best = known.length ? Math.max(...known) : 1;
   const worst = known.length ? Math.min(...known) : 0;
-  const bestHand = ready ? NAMES[cells.findIndex((v) => v === best)] : '';
-  const worstHand = ready ? NAMES[cells.findIndex((v) => v === worst)] : '';
-  const hoverEq = hover ? cells[NAMES.indexOf(hover)] : null;
+  const bestHand = ready ? NAMES[cells.findIndex((v) => v?.share === best)] : '';
+  const worstHand = ready ? NAMES[cells.findIndex((v) => v?.share === worst)] : '';
+  const heroCell = ready ? cells[NAMES.indexOf(hero)] : null;
+  const hoverCell = hover ? cells[NAMES.indexOf(hover)] : null;
+  const cell = hoverCell ?? heroCell;
   const heroName = () => (hero.length === 2 ? `pocket ${hero[0]}s` : hero.endsWith('s') ? 'suited' : 'offsuit');
 
   return (
     <div className="space-y-4">
       <Panel
         title="Heads-up matchups"
-        hint="Every starting hand against the one you pick, both all in before the flop, five cards to come. Each square is an average over the real combos of both hands and over boards; suits that share a card with yours are left out."
+        hint="Every starting hand against the one you pick, both all in before the flop, five cards to come. Each square averages over every pairing of the two hands’ real combos — a combo that shares a card with yours is blocked and dropped — and over boards. It reads as the win share plus half the chops."
         right={
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Ladder</span>
@@ -189,7 +222,7 @@ export default function MatchupScreen() {
                     title={
                       eq === null
                         ? `${name} vs ${hero} — solving`
-                        : `${name} vs ${hero} — ${pctOf(eq)} equity\n${combosOf(name)} combos; click to make ${name} your hand`
+                        : `${name} vs ${hero}\n${pct1(eq.win)} win · ${pct1(eq.chop)} chop · ${pct1(eq.loss)} loss\n${eq.live} of ${eq.combos} combos live; click to make ${name} your hand`
                     }
                     className={cx(
                       'flex aspect-square cursor-pointer flex-col items-center justify-center rounded-[3px] text-[10px] font-semibold leading-none tracking-tight transition-shadow',
@@ -197,14 +230,14 @@ export default function MatchupScreen() {
                       mine ? 'ring-2 ring-emerald-400' : '',
                     )}
                     style={{
-                      background: eq === null ? '#1C1E22' : heat(eq),
+                      background: eq === null ? '#1C1E22' : heat(eq.share),
                       color: eq === null ? '#5a6572' : '#f4f6f8',
                       textShadow: '0 1px 1px rgba(0,0,0,0.35)',
                     }}
                   >
                     <span>{name}</span>
                     <span className="mt-0.5 text-[9px] font-normal opacity-85 tabular-nums">
-                      {eq === null ? '—' : `${Math.round(100 * eq)}%`}
+                      {eq === null ? '—' : `${Math.round(100 * eq.share)}%`}
                     </span>
                   </button>
                 );
@@ -231,19 +264,32 @@ export default function MatchupScreen() {
               <span className="text-xs font-semibold text-slate-200">{hover ?? hero}</span>
               <span className="text-[10px] text-slate-500">{combosOf(hover ?? hero)} combos</span>
             </div>
-            {hover && hoverEq !== null && hoverEq !== undefined ? (
+            {cell ? (
               <>
-                <div className="text-lg font-semibold tabular-nums text-slate-100">{pctOf(hoverEq)}</div>
-                <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[#242a31]">
-                  <div className="h-full rounded-full" style={{ width: `${100 * hoverEq}%`, background: heat(hoverEq) }} />
+                <div className="mt-1 grid grid-cols-3 gap-1">
+                  {TRIO.map(([label, key, color]) => (
+                    <div key={label} className="rounded-md bg-[#1b1f25] px-1 py-1.5 text-center">
+                      <div className="text-sm font-semibold tabular-nums" style={{ color }}>
+                        {pct1(cell[key])}
+                      </div>
+                      <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-500">{label}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-2 flex h-2.5 w-full overflow-hidden rounded-full bg-[#242a31]">
+                  <div style={{ width: `${100 * cell.win}%`, background: WIN }} />
+                  <div style={{ width: `${100 * cell.chop}%`, background: CHOP }} />
+                  <div style={{ width: `${100 * cell.loss}%`, background: LOSS }} />
                 </div>
                 <div className="mt-2 text-[10px] leading-relaxed text-slate-500">
-                  {hover} wins this share of the pot against {hero} at showdown, chops split.
+                  {cell.boards.toLocaleString('en-US')} boards against {hero}. Equity is the win share plus half the
+                  chops.
                 </div>
+                <div className="mt-1 text-[10px] leading-relaxed text-slate-500">{blockerNote(cell)}</div>
               </>
             ) : (
               <div className="text-[11px] leading-relaxed text-slate-500">
-                Move over a square to read that hand&rsquo;s equity against {hero}.
+                Move over a square to read that hand&rsquo;s win, chop and loss against {hero}.
               </div>
             )}
           </div>
@@ -264,7 +310,7 @@ export default function MatchupScreen() {
               <span>84%</span>
             </div>
             <div className="mt-2 border-t border-[#242a31] pt-2 text-[10px] leading-relaxed text-slate-500">
-              Only cards held by neither hand are dealt: your aces cannot show up in the other hand.
+              Only cards held by neither hand are dealt: your aces cannot show up in the other hand, which is why the combos it blocks are left out of the average.
             </div>
           </div>
 

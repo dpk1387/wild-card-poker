@@ -1,4 +1,4 @@
-import { boardStream, cellEquity, combosOfClass } from '../src/engine/headsup';
+import { boardStream, cellEquity, combosOfClass, matchupOf } from '../src/engine/headsup';
 import { DEFAULT_RULES } from '../src/engine/rules';
 import { RANKS, handName } from '../src/data/hands';
 
@@ -86,6 +86,28 @@ for (const n of NAMES) {
   if (c.boards === 0) empty++;
 }
 check(empty === 0, 'AA has a board against every one of the 169 classes');
+
+
+// Blockers: a combo sharing a card with yours cannot be dealt, so it is dropped
+// rather than averaged in as if its suit were still live.
+const aksVsAA = matchupOf('AA', 'AKs');
+check(aksVsAA.combos === 4 && aksVsAA.live === 2, `AA blocks two of AKs's four combos (${aksVsAA.live} of ${aksVsAA.combos} live)`);
+const aaVsAa = matchupOf('AA', 'AA');
+check(aaVsAa.live === 1, `AA leaves exactly one live AA combo (${aaVsAa.live} of ${aaVsAa.combos})`);
+const aaVsO76 = matchupOf('AA', '76o');
+check(aaVsO76.live === 12, `AA blocks nothing below it (${aaVsO76.live} of ${aaVsO76.combos} live)`);
+check(aksVsAA.pairs.length === aksVsAA.live * 6, 'every combo of yours faces the same number of theirs');
+check(aaVsO76.pairs.length === 6 * 12, "each of AA's combos faces all twelve 76o combos");
+
+// Win, chop and loss are shares of the same boards, and equity is the win share
+// plus half the chops.
+const wcl = cellEquity('AA', 'KK', 1200, NAT, true, 11);
+check(Math.abs(wcl.win + wcl.chop + wcl.loss - 1) < 1e-9, 'win, chop and loss add up to one');
+check(Math.abs(wcl.share - (wcl.win + wcl.chop / 2)) < 1e-9, 'equity is the win share plus half the chops');
+check(wcl.boards === 1188, `AA against KK draws on all ${wcl.boards} boards`);
+check(Math.abs(wcl.win - 0.82) < 0.05, `AA beats KK outright ${(100 * wcl.win).toFixed(1)}% of boards`);
+const self = cellEquity('AA', 'AA', 600, NAT, true, 5);
+check(self.chop > 0.5, `AA against itself chops most boards (${(100 * self.chop).toFixed(1)}%)`);
 
 console.log(bad === 0 ? 'headsup checks passed' : `${bad} headsup checks failed`);
 if (bad) process.exit(1);

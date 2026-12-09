@@ -22,7 +22,20 @@ self.onmessage = (ev: MessageEvent) => {
     const stop = Math.min(job.end, i + 2);
     for (; i < stop; i++) {
       const cell = cellEquity(job.names[i], job.hero, job.boards, job.rules, job.fhOverFlush, job.seed + i * 7919);
-      port.postMessage({ type: 'cell', id: job.id, index: i, share: cell.share });
+      port.postMessage({
+        type: 'cell',
+        id: job.id,
+        index: i,
+        cell: {
+          share: cell.share,
+          win: cell.win,
+          loss: cell.loss,
+          chop: cell.chop,
+          combos: cell.combos,
+          live: cell.live,
+          boards: cell.boards,
+        },
+      });
     }
     if (i < job.end) setTimeout(tick, 0);
     else port.postMessage({ type: 'done', id: job.id });
