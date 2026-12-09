@@ -69,7 +69,8 @@ export function readRules(raw: string | null): GameRules {
       five: FIVE.includes(o.five as FiveMode) ? (o.five as FiveMode) : 'wild',
       six: SIX.includes(o.six as SixMode) ? (o.six as SixMode) : 'natural',
       superWilds: o.superWilds === 2 ? 2 : 1,
-      quadsCap: o.quadsCap === true,
+      // Saves from before the cap setting existed have no field; the cap is on by default.
+      quadsCap: o.quadsCap !== false,
     };
   } catch {
     return { ...DEFAULT_RULES };

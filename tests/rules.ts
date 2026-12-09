@@ -1,5 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { SLICES, sliceDoc } from '../src/data/rulesDocs';
+import { DEFAULT_RULES, readRules } from '../src/engine/rules';
+import { PRESETS } from '../src/data/presets';
+import { parseCards } from '../src/engine/cards';
+import { bestHand } from '../src/engine/evaluate';
+import { nameOfHand } from '../src/engine/naming';
 
 const master = readFileSync('Game Rules.md', 'utf8');
 let fail = 0;
@@ -34,6 +39,18 @@ check(s10b.split('\n').every((l) => master.split('\n').includes(l)), 'sections 1
 const heads = master.split('\n').filter((l) => /^#{2,3}\s/.test(l) && !/^##\s+10\\?\./.test(l));
 const all = [core, s10, s10b].join('\n');
 check(heads.every((h) => all.includes(h)), 'every rulebook heading appears in a sliced document');
+
+// A save written before the cap setting existed has no quadsCap field: the cap
+// is part of the game now, so it must load on rather than silently off.
+check(readRules('{"two":"king","three":"wild","four":"four","five":"wild"}').quadsCap, 'an older save loads with the quads cap on');
+check(!readRules('{"two":"king","three":"wild","four":"four","five":"wild","quadsCap":false}').quadsCap, 'an explicit "no cap" is honoured');
+
+// The lab labels have to match what the engine actually returns for the cards.
+const first = PRESETS[0];
+const view = bestHand(parseCards(first.cards), 7, 0, false, 3, 2, DEFAULT_RULES);
+const made = view ? nameOfHand(view.cat, view.final) : 'nothing';
+check(made === 'Ks full of 8s', `the first lab preset reads "${made}" under the default rules`);
+check(first.label === 'Two wild 2s make kings full', 'and the button agrees');
 
 console.log(fail === 0 ? 'rules checks passed' : `${fail} rules check(s) failed`);
 process.exit(fail === 0 ? 0 : 1);

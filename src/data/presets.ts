@@ -9,7 +9,7 @@ export interface Preset {
 }
 
 export const PRESETS: Preset[] = [
-  { group: 'Wild ranks', label: 'Two wild 2s make quad kings', cards: 'Ks Kh 2d 2c 7d 8h 3c', note: '8.3: a 2 changes rank only, so the 2s become kings.' },
+  { group: 'Wild ranks', label: 'Two wild 2s make kings full', cards: 'Ks Kh 2d 2c 7d 8h 3c', note: '8.3: a 2 changes rank only, so the 2s become kings. With the quads cap (9.1) on that is kings full of eights; turn the cap off to see quad kings.' },
   { group: 'Wild ranks', label: 'A lone 4 stays a four', cards: 'Ks Kh Kd 4c 9d 8h 3c', note: '8.7: the bug is not used, so this is trip kings.' },
   { group: 'Wild ranks', label: 'Four natural 3s are quads', cards: '3s 3h 3d 3c 9d', note: '8.22: a 3 only changes suit, and a 3 of its printed rank is natural.' },
   { group: 'Wild ranks', label: 'AAA25 is four aces', cards: 'As Ah Ad 2s 5c', note: '8.21: only one wild may rep an ace from a wild pair, so not five.' },
