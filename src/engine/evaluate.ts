@@ -199,7 +199,7 @@ function natural(rank: number, rules: WildRules): boolean {
   if (rank === 3) return rules.three === 'natural';
   if (rank === 4) return rules.four === 'natural';
   if (rank === 5) return rules.five === 'natural';
-  if (rank === 6) return rules.six !== 'broadway';
+  if (rank === 6) return false;
   return false;
 }
 
@@ -567,8 +567,7 @@ export function bestHand(
               if (r === 4) ev.has4 = true;
               if (r === 2) n2++;
               if (r === 5) n5++;
-              const sixWild = r === 6 && rules.six === 'broadway';
-              if (!noWild && ((r >= 2 && r <= 5) || sixWild)) ev.slot[ev.nslot++] = i;
+              if (!noWild && r >= 2 && r <= 5) ev.slot[ev.nslot++] = i;
             }
             ev.ban25 = n2 > 0 && n5 > 0;
 

@@ -6,24 +6,9 @@ import { OPENS, type Depth, type Seat } from '../data/ranges';
 import { useSettings } from '../settings';
 import { RANKS, SEATS, combosOf, handName, pctOf } from '../data/hands';
 import { Panel, Segmented, cx } from '../components/ui';
+import { heat } from './MatchupScreen';
 
 type Vs = 'atc' | 'range';
-
-/** Colours run maroon → steel blue → green, so worse is redder and the whole grid is comparable. */
-function heat(frac: number): string {
-  const stops: Array<[number, [number, number, number]]> = [
-    [0, [122, 34, 38]],
-    [0.5, [61, 114, 158]],
-    [1, [46, 122, 84]],
-  ];
-  const t = Math.min(1, Math.max(0, (frac - 0.32) / (0.84 - 0.32)));
-  const k = t <= 0.5 ? 0 : 1;
-  const [p, a] = stops[k];
-  const [, b] = stops[k + 1];
-  const u = (t - p) / 0.5;
-  const mix = a.map((v, i) => Math.round(v + (b[i] - v) * u));
-  return `rgb(${mix[0]} ${mix[1]} ${mix[2]})`;
-}
 
 const GRID = RANKS.map((_, i) => RANKS.map((__, j) => handName(i, j)));
 
@@ -210,14 +195,16 @@ export default function EquityScreen() {
               <div
                 className="h-full w-full"
                 style={{
-                  background: `linear-gradient(90deg, ${heat(0.32)}, ${heat(0.5)}, ${heat(0.58)}, ${heat(0.7)}, ${heat(0.84)})`,
+                  background: `linear-gradient(90deg, ${heat(0)}, ${heat(0.25)}, ${heat(0.5)}, ${heat(0.75)}, ${heat(1)})`,
                 }}
               />
             </div>
             <div className="mt-1 flex justify-between text-[10px] tabular-nums text-slate-500">
-              <span>32%</span>
-              <span>58%</span>
-              <span>84%</span>
+              <span>0%</span>
+              <span>25%</span>
+              <span>50%</span>
+              <span>75%</span>
+              <span>100%</span>
             </div>
             <div className="mt-2 border-t border-[#242a31] pt-2 text-[10px] leading-relaxed text-slate-500">
               {vs === 'atc'

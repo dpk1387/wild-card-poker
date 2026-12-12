@@ -16,8 +16,8 @@ export const makeCard = (rank: number, suit: number): Card => ((rank - 2) << 2) 
 /** True for any printed 2, 3, 4 or 5 (the deck's wild ranks). */
 export const isWildRank = (
   rank: number,
-  six: 'broadway' | 'natural' = 'natural'
-): boolean => (rank >= 2 && rank <= 5) || (rank === 6 && six === 'broadway');
+  _six: 'broadway' | 'natural' = 'natural'
+): boolean => rank >= 2 && rank <= 5;
 
 export const rankChar = (rank: number): string => RANK_CHARS[rank - 2];
 

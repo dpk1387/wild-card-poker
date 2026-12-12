@@ -44,6 +44,14 @@ function pairsOf(hero: Combo[], rival: Combo[]): Array<[Combo, Combo]> {
   return out;
 }
 
+/** Suit-isomorphic pair groups; relabeling suits preserves every outcome. */
+function pairGroups(pairs: Array<[Combo, Combo]>): Array<{ pair: [Combo, Combo]; count: number }> {
+  const perms = [[0,1,2,3],[0,1,3,2],[0,2,1,3],[0,2,3,1],[0,3,1,2],[0,3,2,1],[1,0,2,3],[1,0,3,2],[1,2,0,3],[1,2,3,0],[1,3,0,2],[1,3,2,0],[2,0,1,3],[2,0,3,1],[2,1,0,3],[2,1,3,0],[2,3,0,1],[2,3,1,0],[3,0,1,2],[3,0,2,1],[3,1,0,2],[3,1,2,0],[3,2,0,1],[3,2,1,0]];
+  const groups = new Map<string, { pair: [Combo, Combo]; count: number }>();
+  for (const pair of pairs) { let best = ''; for (const perm of perms) { const key = pair.flat().map((card) => `${card >> 2}:${perm[card & 3]}`).join(','); if (!best || key < best) best = key; } const found = groups.get(best); if (found) found.count++; else groups.set(best, { pair, count: 1 }); }
+  return [...groups.values()];
+}
+
 export interface Matchup {
   /** The legal (your combo, their combo) pairs. */
   pairs: Array<[Combo, Combo]>;
@@ -51,6 +59,11 @@ export interface Matchup {
   combos: number;
   /** How many of their combos survive your blockers, for each combo of yours. */
   live: number;
+}
+
+/** Suit-isomorphic pair groups this cell simulates once per board batch. */
+export function pairGroupCount(heroName: string, rivalName: string): number {
+  return pairGroups(pairsOf(combosOfClass(heroName), combosOfClass(rivalName))).length;
 }
 
 /**
@@ -135,15 +148,17 @@ export function cellEquity(
     return { share: 0, win: 0, loss: 0, chop: 0, boards: 0, combos: m.combos, live: 0 };
   }
   const pairs = m.pairs;
-  const per = Math.max(1, Math.round(boards / pairs.length));
+  const groups = pairGroups(pairs);
+  const per = Math.max(1, boards);
   const hole: Card[] = new Array(2);
   let won = 0;
   let lost = 0;
   let chopped = 0;
   let total = 0;
 
-  for (let p = 0; p < pairs.length; p++) {
-    const [h, r] = pairs[p];
+  for (let p = 0; p < groups.length; p++) {
+    const [h, r] = groups[p].pair;
+    const weight = groups[p].count;
     // A stream of its own for each combo pair: one shared seed made every pair
     // repeat the same luck, so a cell swung by several points instead of settling.
     const nextBoard = boardStream([h[0], h[1], r[0], r[1]], seed + p * 7919);
@@ -155,20 +170,24 @@ export function cellEquity(
       hole[0] = r[0];
       hole[1] = r[1];
       const rv: HandView | null = evalHole(hole, board, 'nlh', false, rules);
-      total++;
       if (!hv || !rv) continue;
       const cmp = compareHands(hv, rv);
-      if (cmp > 0) won += 1;
-      else if (cmp === 0) chopped += 1;
-      else lost += 1;
+      if (cmp > 0) won += weight;
+      else if (cmp === 0) chopped += weight;
+      else lost += weight;
+      total += weight;
     }
   }
   const n = total || 1;
+  const chop = chopped / n;
+  const normalized = heroName === rivalName;
+  const win = normalized ? (1 - chop) / 2 : won / n;
+  const loss = normalized ? (1 - chop) / 2 : lost / n;
   return {
-    share: (won + chopped / 2) / n,
-    win: won / n,
-    loss: lost / n,
-    chop: chopped / n,
+    share: win + chop / 2,
+    win,
+    loss,
+    chop,
     boards: total,
     combos: m.combos,
     live: m.live,

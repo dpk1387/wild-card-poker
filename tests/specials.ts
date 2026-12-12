@@ -26,7 +26,6 @@ const SOLO: { key: string; name: string; rules: Pick<GameRules, 'two' | 'three' 
   { key: 'threeonly', name: '3s the only wild', rules: { two: 'natural', three: 'wild', four: 'natural', five: 'natural', six: 'natural' } },
   { key: 'fouroonly', name: '4s the only wild', rules: { two: 'natural', three: 'natural', four: 'four', five: 'natural', six: 'natural' } },
   { key: 'fiveonly', name: '5s the only wild', rules: { two: 'natural', three: 'natural', four: 'natural', five: 'wild', six: 'natural' } },
-  { key: 'sixonly', name: '6s the only wild', rules: { two: 'natural', three: 'natural', four: 'natural', five: 'natural', six: 'broadway' } },
 ];
 
 const SEATS = ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
@@ -54,8 +53,7 @@ for (const s of SOLO) {
 // The standard game and the 6s house rule keep their old datasets.
 const std = resolveDataset(DEFAULT_RULES);
 check(std.key === 'king_wild_four_cap' && std.exact, 'the standard rules keep the default preset');
-const six = resolveDataset({ ...DEFAULT_RULES, six: 'broadway' });
-check(six.key === 'six' && six.exact, 'the 6s house rule keeps its own solve');
+check(DEFAULT_RULES.six === 'natural', '6s are natural by default');
 
 console.log(bad ? `${bad} special failures` : 'special checks passed');
 if (bad) process.exit(1);

@@ -243,10 +243,10 @@ export default function HandLabScreen() {
                 <div className="flex flex-wrap gap-1.5">
                   {filled.map((c, i) => (
                     <div key={i} className="flex flex-col items-center gap-1">
-                      <CardFace card={c} size="sm" wild={isWildRank(rankOf(c), rules.six)} />
-                      <span className={cx('text-[9px] uppercase tracking-wide', isWildRank(rankOf(c), rules.six) ? 'text-amber-400' : 'text-slate-600')}>
+                      <CardFace card={c} size="sm" wild={isWildRank(rankOf(c))} />
+                      <span className={cx('text-[9px] uppercase tracking-wide', isWildRank(rankOf(c)) ? 'text-amber-400' : 'text-slate-600')}>
                         {['2', '3', '4', '5'].includes(RANK_CHARS[rankOf(c) - 2]) ? 'wild rank' : ''}
-                        {!isWildRank(rankOf(c), rules.six) ? RANK_CHARS[rankOf(c) - 2] + SUIT_GLYPHS[suitOf(c)] : ''}
+                        {!isWildRank(rankOf(c)) ? RANK_CHARS[rankOf(c) - 2] + SUIT_GLYPHS[suitOf(c)] : ''}
                       </span>
                     </div>
                   ))}
