@@ -103,3 +103,25 @@ The evaluator enforces, in this order: best category, then fewest wilds, then ca
 then kickers; at least one hole card used; no wild as a kicker; no wild 2 as an ace; no wild
 2 and wild 5 on the same rank; a 4 changing rank or suit but not both, except when the other
 four cards are four of the five of a straight flush.
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `index.html`, `vite.config.ts`, `tsconfig.json` | App entry and build config |
+| `src/main.tsx`, `src/App.tsx` | App start-up and the screen switcher |
+| `src/screens/` | One file per tab: Table, Hand lab, Showdown, Odds, Charts, Equity, Heads-up, Rules |
+| `src/engine/` | The maths: cards, hand evaluation, equity, outs, variants, heads-up data |
+| `src/components/` | Shared bits drawn on several screens (card faces/inputs, outs cell, UI helpers) |
+| `src/data/` | Baked-in datasets (ranges, odds counts, presets) and the preset/rule loaders |
+| `src/workers/` | Web workers that keep equity maths off the main thread |
+| `src/settings.tsx` | The Settings button and its persisted choices |
+| `public/presets/` | Pre-solved chart/equity datasets, one JSON per rule preset (fetched at runtime) |
+| `public/headsup/` | The solved heads-up matchup grid (`solved.json`) |
+| `tests/` | One test file per engine area (`npm test` runs them all) |
+| `tools/merge_headsup.py` | Merges newly solved heads-up rows into `public/headsup/solved.json` (guarded against flipped win/loss) |
+| `tools/probes/` | Old one-off scratch scripts kept for reference; not part of the app or tests |
+| `Game Rules.md` | The master rulebook. The Rules tab fetches it from GitHub on load, so edit this file (here or on GitHub) and no rebuild is needed |
+
+Generated/build output (`dist/`, `node_modules/`, `.tmp/` test bundles) is git-ignored and
+can be deleted at any time; `npm test` and `npm run build` recreate what they need.
