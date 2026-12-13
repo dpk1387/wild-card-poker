@@ -160,7 +160,7 @@ export default function EquityScreen() {
     };
     // Pre-solved grids ship for the default rules; the file's key must match
     // the current settings exactly, otherwise fall back to the live solve.
-    if (opp >= 2 && opp <= 4) {
+    if (opp >= 2 && opp <= 6) {
       fetch(`/field/vs${opp}.json`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
@@ -429,7 +429,7 @@ export default function EquityScreen() {
               {[0, 0.25, 0.5, 0.75, 1].map((t) => (
                 <span key={t}>
                   {vs === 'field'
-                    ? `${Number(((t * 240) / (opp + 1)).toFixed(1))}%`
+                    ? `${Math.round((t * 240) / (opp + 1))}%`
                     : `${100 * t}%`}
                 </span>
               ))}
