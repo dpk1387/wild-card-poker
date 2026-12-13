@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { cellEquity } from '../engine/headsup';
+import { blockerBreakdown, cellEquity } from '../engine/headsup';
 import { GameRules } from '../engine/rules';
 
 interface Job {
@@ -19,6 +19,15 @@ let stopAt: number | null = null;
 self.onmessage = (ev: MessageEvent) => {
   if (ev.data?.type === 'cut') {
     stopAt = ev.data.end;
+    return;
+  }
+  if (ev.data?.type === 'blockers') {
+    const job = ev.data as {
+      id: number; hero: string; rival: string; boards: number;
+      rules: GameRules; fhOverFlush: boolean; seed: number;
+    };
+    const rows = blockerBreakdown(job.hero, job.rival, job.boards, job.rules, job.fhOverFlush, job.seed);
+    (self as unknown as Worker).postMessage({ type: 'blockers-done', id: job.id, hero: job.hero, rival: job.rival, rows });
     return;
   }
   const job = ev.data as Job;

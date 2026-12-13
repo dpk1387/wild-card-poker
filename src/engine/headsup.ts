@@ -193,3 +193,91 @@ export function cellEquity(
     live: m.live,
   };
 }
+
+export interface BlockerRow {
+  /** How their suits sit against yours, e.g. "both their suits are yours" or "7: your K suit · 6: a new suit". */
+  label: string;
+  /** Their equity (share, chops split) within this suit pattern. */
+  share: number;
+  /** Concrete deals in this pattern, out of every deal that can face you. */
+  weight: number;
+  /** Boards simulated per suit-isomorphic group behind the row. */
+  boards: number;
+}
+
+/**
+ * Describe one concrete deal by which of their suits overlap yours. Which of
+ * your cards a suit matches matters (their 7 on your K's suit is not their 7
+ * on your Q's suit), so offsuit-vs-offsuit patterns name the exact card.
+ */
+function blockerLabel(heroName: string, rivalName: string, pair: [Combo, Combo]): string {
+  const [h, r] = pair;
+  const hs = [h[0] & 3, h[1] & 3];
+  const rs = [r[0] & 3, r[1] & 3];
+  const heroPair = heroName.length === 2;
+  const heroSuited = !heroPair && heroName.endsWith('s');
+  const rel = (suit: number): string => {
+    if (heroPair) return hs.includes(suit) ? 'one of your suits' : 'a new suit';
+    if (heroSuited) return suit === hs[0] ? 'your suit' : 'a new suit';
+    if (suit === hs[0]) return `your ${heroName[0]} suit`;
+    if (suit === hs[1]) return `your ${heroName[1]} suit`;
+    return 'a new suit';
+  };
+  if (rivalName.length === 2) {
+    const matches = rs.filter((suit) => hs.includes(suit)).length;
+    if (matches === 2) return 'both their suits are yours';
+    if (matches === 1) return 'one of their suits is yours';
+    return 'neither suit is yours';
+  }
+  if (rs[0] === rs[1]) return `their suit is ${rel(rs[0])}`;
+  return `${rivalName[0]}: ${rel(rs[0])} · ${rivalName[1]}: ${rel(rs[1])}`;
+}
+
+/**
+ * Their equity split by suit-blocker pattern: every way their suits can sit
+ * against yours gets its own row, weighted by how many of the real deals fall
+ * in it. Patterns are the suit-isomorphic groups the cell already simulates,
+ * merged when they read the same (e.g. both of your suits count as "yours"
+ * against a pair).
+ */
+export function blockerBreakdown(
+  heroName: string,
+  rivalName: string,
+  boardsPerGroup: number,
+  rules: GameRules,
+  fhOverFlush: boolean,
+  seed: number,
+): BlockerRow[] {
+  setLadder(fhOverFlush);
+  const groups = pairGroups(pairsOf(combosOfClass(heroName), combosOfClass(rivalName)));
+  const per = Math.max(1, boardsPerGroup);
+  const hole: Card[] = new Array(2);
+  const rows = new Map<string, { label: string; points: number; denom: number; weight: number }>();
+  for (let p = 0; p < groups.length; p++) {
+    const [h, r] = groups[p].pair;
+    const weight = groups[p].count;
+    const label = blockerLabel(heroName, rivalName, groups[p].pair);
+    const row = rows.get(label) ?? { label, points: 0, denom: 0, weight: 0 };
+    rows.set(label, row);
+    row.weight += weight;
+    const nextBoard = boardStream([h[0], h[1], r[0], r[1]], seed + p * 7919);
+    for (let t = 0; t < per; t++) {
+      const board = nextBoard();
+      hole[0] = h[0];
+      hole[1] = h[1];
+      const hv: HandView | null = evalHole(hole, board, 'nlh', false, rules);
+      hole[0] = r[0];
+      hole[1] = r[1];
+      const rv: HandView | null = evalHole(hole, board, 'nlh', false, rules);
+      if (!hv || !rv) continue;
+      const cmp = compareHands(hv, rv);
+      if (cmp < 0) row.points += weight;
+      else if (cmp === 0) row.points += weight / 2;
+      row.denom += weight;
+    }
+  }
+  return [...rows.values()]
+    .map((row) => ({ label: row.label, share: row.denom ? row.points / row.denom : 0, weight: row.weight, boards: per }))
+    .sort((a, b) => b.weight - a.weight);
+}
+

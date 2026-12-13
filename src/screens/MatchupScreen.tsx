@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RANKS, combosOf, handName, pctOf } from '../data/hands';
 import { ruleKey } from '../engine/rules';
-import { matchupOf, pairGroupCount } from '../engine/headsup';
+import { matchupOf, pairGroupCount, type BlockerRow } from '../engine/headsup';
 import { useSettings } from '../settings';
 import { Panel, Segmented, Tag, cx } from '../components/ui';
 
@@ -18,6 +18,10 @@ const SAVED_FILE: Record<string, string> = {
   allowed: '/headsup/solved.json',
 };
 const LOCAL_PREFIX = 'wild-card-poker.headsup.v3.';
+
+/** Suit-blocker breakdowns are cheap enough to solve live, per hovered hand. */
+const BLOCKER_BOARDS = 300;
+const BLOCKER_CACHE = new Map<string, BlockerRow[]>();
 interface SavedData { version: number; boards: number; out: Record<string, number[]>; }
 
 interface Cell {
@@ -82,6 +86,9 @@ export default function MatchupScreen() {
   const [hover, setHover] = useState<string | null>(null);
   const [showMatchupList, setShowMatchupList] = useState(false);
   const [copiedMatchupList, setCopiedMatchupList] = useState(false);
+  const [blockerRows, setBlockerRows] = useState<BlockerRow[] | null>(null);
+  const [blockerFor, setBlockerFor] = useState<string | null>(null);
+  const blockerWorker = useRef<Worker | null>(null);
   const rk = `${ruleKey(rules)}|${fhOverFlush ? 'fh' : 'fl'}|${hero}`;
 
   useEffect(() => {
@@ -220,6 +227,35 @@ export default function MatchupScreen() {
     // rk carries the rules, the ladder and the hand; `rules` itself is not compared.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rk]);
+
+  const rival = hover ?? hero;
+  const blockerKey = `${rk}|${rival}`;
+  useEffect(() => {
+    const cached = BLOCKER_CACHE.get(blockerKey);
+    if (cached) { setBlockerRows(cached); setBlockerFor(rival); return; }
+    setBlockerRows(null);
+    setBlockerFor(rival);
+    const timer = window.setTimeout(() => {
+      if (!blockerWorker.current) {
+        blockerWorker.current = new Worker(new URL('../workers/headsup.worker.ts', import.meta.url), { type: 'module' });
+      }
+      const worker = blockerWorker.current;
+      let seed = 2166136261;
+      for (let i = 0; i < blockerKey.length; i++) seed = ((seed ^ blockerKey.charCodeAt(i)) * 16777619) >>> 0;
+      worker.onmessage = (ev: MessageEvent) => {
+        if (ev.data?.type !== 'blockers-done' || ev.data.hero !== hero || ev.data.rival !== rival) return;
+        BLOCKER_CACHE.set(blockerKey, ev.data.rows);
+        if (BLOCKER_CACHE.size > 48) BLOCKER_CACHE.delete(BLOCKER_CACHE.keys().next().value as string);
+        setBlockerRows(ev.data.rows);
+        setBlockerFor(rival);
+      };
+      worker.postMessage({ type: 'blockers', id: Date.now(), hero, rival, boards: BLOCKER_BOARDS, rules, fhOverFlush, seed });
+    }, 200);
+    return () => window.clearTimeout(timer);
+    // rk carries the rules, the ladder and the hand; `rules` itself is not compared.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blockerKey]);
+  useEffect(() => () => { blockerWorker.current?.terminate(); blockerWorker.current = null; }, []);
 
   const filled = cells.reduce<number>((n, v) => n + (v === null ? 0 : 1), 0);
   const ready = filled === 169;
@@ -386,7 +422,7 @@ export default function MatchupScreen() {
           </div>
         </div>
 
-        <div className="space-y-3">
+                  <div className="space-y-3 self-start lg:sticky lg:top-3 lg:max-h-[calc(100vh-1.5rem)] lg:overflow-y-auto lg:pr-0.5">
           <div className="rounded-xl border border-[#2a2f37] bg-[#15181d] p-3">
             <div className="mb-1 flex items-baseline justify-between">
               <span className="text-xs font-semibold text-slate-200">{hover ?? hero}</span>
@@ -425,6 +461,39 @@ export default function MatchupScreen() {
             )}
           </div>
 
+          <div className="rounded-xl border border-[#2a2f37] bg-[#15181d] p-3">
+            <div className="mb-1 flex items-baseline justify-between">
+              <span className="text-xs font-semibold text-slate-200">Equity by suit blockers</span>
+              <span className="text-[10px] text-slate-500">vs {hero}</span>
+            </div>
+            <div className="mb-2 text-[10px] text-slate-500">{rival} equity for every way their suits sit against yours. Which of your cards a suit matches is kept separate.</div>
+            {blockerRows && blockerFor === rival ? (
+              <div className="space-y-2">
+                {blockerRows.map((row) => {
+                  const total = blockerRows.reduce((sum, r) => sum + r.weight, 0);
+                  return (
+                    <div key={row.label}>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-[11px] text-slate-300">{row.label}</span>
+                        <span className="text-[11px] font-semibold tabular-nums" style={{ color: heat(row.share) }}>{pct1(row.share)}</span>
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded bg-[#232830]">
+                          <div className="h-full rounded" style={{ width: `${Math.round(row.share * 100)}%`, background: heat(row.share) }} />
+                        </div>
+                        <span className="text-[9px] tabular-nums text-slate-500">{total ? Math.round((row.weight / total) * 100) : 0}% of deals</span>
+                      </div>
+                    </div>
+                  );
+                })}
+                <div className="pt-1 text-[9px] text-slate-500">
+                  {BLOCKER_BOARDS.toLocaleString()} boards per suit pattern, solved live for the hovered hand.
+                </div>
+              </div>
+            ) : (
+              <div className="text-[11px] text-slate-500">Solving for {rival}…</div>
+            )}
+          </div>
           <div className="rounded-xl border border-[#2a2f37] bg-[#15181d] p-3">
             <div className="mb-2 text-xs font-semibold text-slate-200">Equity scale</div>
             <div className="h-2.5 w-full overflow-hidden rounded-full">
