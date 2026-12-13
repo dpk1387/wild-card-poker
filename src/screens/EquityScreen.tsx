@@ -1,14 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ATC_COMBOS, ATC_TRIALS } from '../data/atc';
 import { presetLabel, resolveDataset } from '../data/presetMeta';
 import { usePreset } from '../data/presetLoad';
 import { OPENS, type Depth, type Seat } from '../data/ranges';
 import { useSettings } from '../settings';
 import { RANKS, SEATS, combosOf, handName, pctOf } from '../data/hands';
-import { Panel, Segmented, cx } from '../components/ui';
+import type { FieldCell } from '../engine/equity';
+import { ruleKey } from '../engine/rules';
+import { Btn, Panel, Segmented, cx } from '../components/ui';
 import { heat } from './MatchupScreen';
 
-type Vs = 'atc' | 'range';
+type Vs = 'atc' | 'range' | 'field';
+
+const NAMES = RANKS.flatMap((_, i) => RANKS.map((__, j) => handName(i, j)));
+/** Trials per concrete combo in a live Vs N solve: 400-1,200 boards stand behind a class. */
+const TRIALS_PER_COMBO = 100;
+/** Solved Vs N grids, keyed by the rules and the opponent count, kept for the session. */
+const FIELD_CACHE = new Map<string, Array<FieldCell | null>>();
+const FIELD_LOCAL_PREFIX = 'wild-card-poker.atceq.v1.';
+const pct1 = (frac: number): string => `${(100 * frac).toFixed(1)}%`;
 
 const GRID = RANKS.map((_, i) => RANKS.map((__, j) => handName(i, j)));
 
@@ -20,6 +30,10 @@ export default function EquityScreen() {
   const THREE_BET = preset.threeBet;
   const RANGES = preset.rfi;
   const [vs, setVs] = useState<Vs>('atc');
+  const [opp, setOpp] = useState(2);
+  const [fieldCells, setFieldCells] = useState<Array<FieldCell | null>>(() => new Array(169).fill(null));
+  const [showFieldList, setShowFieldList] = useState(false);
+  const [copiedFieldList, setCopiedFieldList] = useState(false);
   const [open, setOpen] = useState<Seat>('SB');
   const [depth, setDepth] = useState<Depth>(100);
   const [hover, setHover] = useState<string | null>(null);
@@ -29,8 +43,127 @@ export default function EquityScreen() {
   const openNow = opens.includes(open) ? open : opens[0];
   const rangeEq = openNow ? THREE_BET[openNow]?.[depthKey] : undefined;
 
+
+  const fieldKey = `${ruleKey(rules)}|fh|vs${opp}`;
+  const fieldFilled = fieldCells.reduce<number>((n, v) => n + (v === null ? 0 : 1), 0);
+  const fieldReady = vs === 'field' && fieldFilled === 169;
+  const fieldHover = hover ? fieldCells[NAMES.indexOf(hover)] : null;
+  const fieldText = fieldReady
+    ? [`Equity vs ${opp} random hands (ATC):`, ...NAMES.map((name, i) => {
+        const c = fieldCells[i] as FieldCell;
+        return `${name}: win ${pct1(c.win)}, split ${pct1(c.chop)}, loss ${pct1(c.loss)}, equity ${pct1(c.share)} (vs ${opp} random hands)`;
+      })].join('\n')
+    : '';
+
+  // Live Vs N solve: blank grid, four workers fill it square by square, wild
+  // classes cost more so the starting blocks are weighted and a finished
+  // worker steals one square at a time, mirroring the Heads-up tab.
+  useEffect(() => {
+    if (vs !== 'field') return;
+    const cached = FIELD_CACHE.get(fieldKey);
+    if (cached) {
+      setFieldCells(cached.slice());
+      return;
+    }
+    try {
+      const raw = window.localStorage.getItem(FIELD_LOCAL_PREFIX + fieldKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Array<[number, number, number, number, number]>;
+        if (Array.isArray(parsed) && parsed.length === 169 && parsed.every((r) => Array.isArray(r) && r.every((v) => Number.isFinite(v)))) {
+          const restored = parsed.map(([share, win, chop, loss, trials]) => ({ share, win, chop, loss, trials }));
+          FIELD_CACHE.set(fieldKey, restored);
+          setFieldCells(restored.slice());
+          return;
+        }
+      }
+    } catch { /* storage is optional */ }
+
+    let cancelled = false;
+    const out: Array<FieldCell | null> = new Array(169).fill(null);
+    setFieldCells(out.slice());
+    const n = Math.max(1, Math.min(4, (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4));
+    const wildWeights: Record<string, number> = { '2': 230, '3': 120, '4': 210, '5': 260 };
+    const handWildCost = (name: string) => {
+      const ranks = [...name].filter((rank) => wildWeights[rank] !== undefined);
+      return ranks.reduce((cost, rank) => cost + wildWeights[rank], 0) + (ranks.length === 2 ? 150 : 0);
+    };
+    const costs = NAMES.map((name) => combosOf(name) * (100 + handWildCost(name)));
+    const totalCost = costs.reduce((sum, cost) => sum + cost, 0);
+    const targetCost = totalCost / n;
+    const blocks = [] as Array<{ start: number; end: number; next: number; active: boolean; worker: Worker | null }>;
+    let blockStart = 0;
+    let accumulated = 0;
+    for (let w = 0; w < n; w++) {
+      const remainingBlocks = n - w;
+      const target = w === n - 1 ? totalCost : targetCost * (w + 1);
+      while (blockStart < 169 - (remainingBlocks - 1) && accumulated + costs[blockStart] <= target) {
+        accumulated += costs[blockStart++];
+      }
+      const start = w === 0 ? 0 : blocks[w - 1].end;
+      blocks.push({ start, end: blockStart, next: start, active: false, worker: null });
+    }
+    blocks[n - 1].end = 169;
+    let finishedWorkers = 0;
+    let nextJob = 0;
+    const complete = () => {
+      finishedWorkers++;
+      if (finishedWorkers === workers.length) {
+        FIELD_CACHE.set(fieldKey, out.slice());
+        try {
+          window.localStorage.setItem(FIELD_LOCAL_PREFIX + fieldKey, JSON.stringify(out.map((c) => (c ? [c.share, c.win, c.chop, c.loss, c.trials] : null))));
+        } catch { /* storage is optional */ }
+      }
+    };
+    const assign = (worker: Worker, start: number, end: number) => {
+      if (start >= end) return complete();
+      worker.postMessage({ id: nextJob++, names: NAMES, start, end, opponents: opp, trialsPerCombo: TRIALS_PER_COMBO, rules, fhOverFlush: true, seed: 987654321 + opp * 1000003 + start * 104729 });
+    };
+    const stealOne = (worker: Worker, thief: number) => {
+      for (let other = 0; other < blocks.length; other++) {
+        const block = blocks[other];
+        if (other === thief || !block.active || block.end - block.next < 2) continue;
+        const stolen = block.end - 1;
+        const owner = block.worker;
+        block.end = stolen;
+        if (owner) owner.postMessage({ type: 'cut', end: stolen });
+        assign(worker, stolen, stolen + 1);
+        return true;
+      }
+      return false;
+    };
+    const workers: Worker[] = [];
+    for (let w = 0; w < n; w++) {
+      const worker = new Worker(new URL('../workers/atc.worker.ts', import.meta.url), { type: 'module' });
+      workers.push(worker);
+      blocks[w].active = true;
+      blocks[w].worker = worker;
+      const block = blocks[w];
+      worker.onmessage = (ev: MessageEvent) => {
+        if (cancelled) return;
+        const msg = ev.data as { type: string; index?: number; cell?: FieldCell };
+        if (msg.type === 'cell' && msg.index !== undefined && msg.cell) {
+          out[msg.index] = msg.cell;
+          if (msg.index >= block.next && msg.index < block.end) block.next = msg.index + 1;
+          setFieldCells(out.slice());
+        } else if (msg.type === 'done') {
+          block.active = false;
+          if (!stealOne(worker, w)) complete();
+        }
+      };
+      worker.onerror = () => { cancelled = true; worker.terminate(); };
+      assign(worker, block.start, block.end);
+    }
+    return () => {
+      cancelled = true;
+      for (const w of workers) w.terminate();
+    };
+    // fieldKey carries the rules and the opponent count; `rules`/`opp` are not compared.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vs, fieldKey]);
+
   /** Shares of 1 for every class, or undefined where there is no number. */
   const eqOf = (name: string): number | undefined => {
+    if (vs === 'field') return fieldCells[NAMES.indexOf(name)]?.share;
     if (vs === 'atc') {
       const v = atc[name];
       return v === undefined ? undefined : v / 100;
@@ -65,9 +198,11 @@ export default function EquityScreen() {
   const atcNote = wildNote + capNote;
 
   const caption =
-    vs === 'atc'
-      ? `Each square is that starting hand against one random hand (any two cards), heads-up, five cards to come. ${atcNote}`
-      : `Each square is that starting hand against the range ${openNow ?? '—'} opens with at ${depth} deep, from the same solve the Charts tab uses.`;
+    vs === 'field'
+      ? `Each square is that starting hand against ${opp} random hands (any two cards each), five cards to come, solved live in your browser under your current settings: ${atcNote}`
+      : vs === 'atc'
+        ? `Each square is that starting hand against one random hand (any two cards), heads-up, five cards to come. ${atcNote}`
+        : `Each square is that starting hand against the range ${openNow ?? '—'} opens with at ${depth} deep, from the same solve the Charts tab uses.`;
 
   return (
     <div className="space-y-4">
@@ -79,11 +214,30 @@ export default function EquityScreen() {
               options={[
                 { value: 'atc', label: 'ATC', title: 'Against any two cards: a random hand' },
                 { value: 'range', label: 'Range', title: 'Against the range a seat opens with' },
+                { value: 'field', label: 'Vs N players', title: 'Solved live against 2-8 random hands; pick the count on the right' },
               ]}
               value={vs}
               onChange={(v) => {
                 setVs(v);
                 setHover(null);
+              }}
+            />
+          </div>
+          <div>
+            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Vs players (ATC)</div>
+            <Segmented<number>
+              options={[2, 3, 4, 5, 6, 7, 8].map((k) => ({
+                value: k,
+                label: `Vs ${k}`,
+                title: `Equity against ${k} random hands, solved live`,
+              }))}
+              value={vs === 'field' ? opp : -1}
+              onChange={(k) => {
+                setOpp(k);
+                setVs('field');
+                setHover(null);
+                setShowFieldList(false);
+                setCopiedFieldList(false);
               }}
             />
           </div>
@@ -123,6 +277,7 @@ export default function EquityScreen() {
             </>
           )}
         </div>
+        {vs !== 'field' && (
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
           <span className="rounded bg-[#242a31] px-2 py-0.5 font-medium text-slate-300">
             {exact ? 'Solved with ' : 'Showing '}
@@ -135,11 +290,14 @@ export default function EquityScreen() {
             </span>
           )}
         </div>
+        )}
         <div className="mt-2 text-[11px] leading-relaxed text-slate-500">
           {caption}
-          {vs === 'atc'
-            ? ` ${ATC_TRIALS.toLocaleString('en-US')} trials for each of the ${ATC_COMBOS.toLocaleString('en-US')} combos, averaged into the 169 classes: read these as whole percents.`
-            : ' Your seat does not move the number: it is a property of the vs range, and the seats behind the open have folded.'}
+          {vs === 'field'
+            ? ` Solved live: ${TRIALS_PER_COMBO} trials for each of the ${ATC_COMBOS.toLocaleString('en-US')} combos against ${opp} random hands, averaged into the 169 classes (400-1,200 boards behind a square): read these as whole percents. The grid fills as it solves and the result is kept for next time.`
+            : vs === 'atc'
+              ? ` ${ATC_TRIALS.toLocaleString('en-US')} trials for each of the ${ATC_COMBOS.toLocaleString('en-US')} combos, averaged into the 169 classes: read these as whole percents.`
+              : ' Your seat does not move the number: it is a property of the vs range, and the seats behind the open have folded.'}
         </div>
       </Panel>
 
@@ -156,7 +314,9 @@ export default function EquityScreen() {
                     title={
                       eq === undefined
                         ? name
-                        : `${name} — ${pctOf(eq)} equity\n${combosOf(name)} combos`
+                        : vs === 'field' && fieldCells[NAMES.indexOf(name)]
+                          ? `${name} — ${pctOf(eq)} equity vs ${opp} random hands\nwin ${pct1(fieldCells[NAMES.indexOf(name)]!.win)} · split ${pct1(fieldCells[NAMES.indexOf(name)]!.chop)} · loss ${pct1(fieldCells[NAMES.indexOf(name)]!.loss)}\n${combosOf(name)} combos, ${fieldCells[NAMES.indexOf(name)]!.trials.toLocaleString('en-US')} boards`
+                          : `${name} — ${pctOf(eq)} equity\n${combosOf(name)} combos`
                     }
                     className={cx(
                       'flex aspect-square cursor-default flex-col items-center justify-center rounded-[3px] text-[10px] font-semibold leading-none tracking-tight',
@@ -179,13 +339,56 @@ export default function EquityScreen() {
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
             <span className="whitespace-nowrap">
-              {vs === 'atc' ? 'vs any two cards' : `vs ${openNow ?? '—'} · ${depth}`}
+              {vs === 'field' ? `vs ${opp} random hands` : vs === 'atc' ? 'vs any two cards' : `vs ${openNow ?? '—'} · ${depth}`}
             </span>
             <span className="whitespace-nowrap text-slate-500">
-              best <span className="text-slate-300">{hiHand}</span> {pctOf(hi)} · worst{' '}
-              <span className="text-slate-300">{loHand}</span> {pctOf(lo)}
+              {vs === 'field' && fieldFilled < 169
+                ? `solving… ${fieldFilled} of 169 squares`
+                : values.length
+                  ? (<>best <span className="text-slate-300">{hiHand}</span> {pctOf(hi)} · worst <span className="text-slate-300">{loHand}</span> {pctOf(lo)}</>)
+                  : ''}
             </span>
           </div>
+
+          {vs === 'field' && (
+            <div className="mt-3 border-t border-[#242a31] pt-3">
+              <div className="flex items-center gap-2">
+                <Btn
+                  size="sm"
+                  disabled={!fieldReady}
+                  onClick={() => setShowFieldList((v) => !v)}
+                >
+                  {showFieldList ? 'Hide list' : 'Show list'}
+                </Btn>
+                <Btn
+                  size="sm"
+                  disabled={!fieldReady}
+                  onClick={() => {
+                    if (!fieldReady) return;
+                    void navigator.clipboard?.writeText(fieldText).then(
+                      () => setCopiedFieldList(true),
+                      () => setCopiedFieldList(false),
+                    );
+                  }}
+                >
+                  {copiedFieldList ? 'Copied' : 'Copy equity results'}
+                </Btn>
+                <span className="text-[10px] text-slate-500">
+                  {fieldReady
+                    ? `169 classes vs ${opp} random hands, win / split / loss / equity per line.`
+                    : `solving… ${fieldFilled} of 169 squares`}
+                </span>
+              </div>
+              {showFieldList && fieldReady && (
+                <textarea
+                  readOnly
+                  value={fieldText}
+                  rows={10}
+                  className="mt-2 w-full rounded-md border border-[#363c45] bg-[#0f1216] p-2 font-mono text-[10px] leading-relaxed text-slate-300"
+                />
+              )}
+            </div>
+          )}
         </div>
 
         <div className="space-y-3">
@@ -207,9 +410,11 @@ export default function EquityScreen() {
               <span>100%</span>
             </div>
             <div className="mt-2 border-t border-[#242a31] pt-2 text-[10px] leading-relaxed text-slate-500">
-              {vs === 'atc'
-                ? atcNote
-                : 'Against a real opening range the floor rises: even the weakest offsuit hands sit in the thirties and forties.'}
+              {vs === 'field'
+                ? `Against ${opp} random hands every square drops: the best hand in the game keeps only about a third of the pot. ${atcNote}`
+                : vs === 'atc'
+                  ? atcNote
+                  : 'Against a real opening range the floor rises: even the weakest offsuit hands sit in the thirties and forties.'}
             </div>
           </div>
 
@@ -228,9 +433,11 @@ export default function EquityScreen() {
                   />
                 </div>
                 <div className="mt-2 text-[10px] leading-relaxed text-slate-500">
-                  {vs === 'atc'
-                    ? 'Equity against one random hand, both hands played to showdown.'
-                    : `Equity against everything ${openNow ?? '—'} opens with at ${depth} deep, played to showdown.`}
+                  {vs === 'field'
+                    ? `Equity against ${opp} random hands, played to showdown.${fieldHover ? ` Win ${pct1(fieldHover.win)} · split ${pct1(fieldHover.chop)} · loss ${pct1(fieldHover.loss)}, over ${fieldHover.trials.toLocaleString('en-US')} boards for this class.` : ''}`
+                    : vs === 'atc'
+                      ? 'Equity against one random hand, both hands played to showdown.'
+                      : `Equity against everything ${openNow ?? '—'} opens with at ${depth} deep, played to showdown.`}
                 </div>
               </>
             ) : (

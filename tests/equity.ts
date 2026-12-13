@@ -3,6 +3,8 @@ import { ATC_COMBOS } from '../src/data/atc';
 import { OPENS, type Depth } from '../src/data/ranges';
 import { RANKS, combosOf, handName, pctOf } from '../src/data/hands';
 import { ALL_KEYS, SOLVED_KEYS } from '../src/data/presetMeta';
+import { classVsField } from '../src/engine/equity';
+import { DEFAULT_RULES } from '../src/engine/rules';
 
 type Preset = {
   rfi: { seats: Record<string, Record<string, unknown>> };
@@ -75,6 +77,19 @@ for (const o of OPENS) {
       `range equity for ${o} at ${d} is a share of 1`,
     );
   }
+}
+
+// Live Vs N solve: shares fall as the field grows, the parts add up, and
+// every combo of the class stands behind the same number of trials.
+{
+  const aa2 = classVsField('AA', 2, 40, DEFAULT_RULES, true, 4242);
+  const aa8 = classVsField('AA', 8, 40, DEFAULT_RULES, true, 4242);
+  const aks = classVsField('AKs', 3, 40, DEFAULT_RULES, true, 777);
+  check(aa8.share < aa2.share, `AA keeps less against 8 than against 2 (${aa8.share.toFixed(3)} < ${aa2.share.toFixed(3)})`);
+  check(Math.abs(aa2.win + aa2.chop + aa2.loss - 1) < 1e-9, 'win, split and loss add up to the whole');
+  check(aa2.share >= aa2.win - 1e-9 && aa2.share <= aa2.win + aa2.chop + 1e-9, 'equity sits between win and win+split');
+  check(aa8.trials === 240 && aks.trials === 160, `trials are combos x per-combo (${aa8.trials}, ${aks.trials})`);
+  check(aks.share > 0 && aks.share < 1, 'a suited class returns a share inside the pot');
 }
 
 if (bad) {

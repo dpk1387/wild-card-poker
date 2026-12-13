@@ -3,6 +3,7 @@
 
 import { Card, FULL_DECK } from './cards';
 import { HandView, setLadder } from './evaluate';
+import { combosOfClass } from './headsup';
 import { compareHands } from './naming';
 import { Variant, evalHole, holeCount } from './variant';
 import { DEFAULT_RULES, GameRules } from './rules';
@@ -42,6 +43,60 @@ export interface SimPartial {
 
 export const emptySeats = (n: number): SeatStats[] =>
   Array.from({ length: n }, () => ({ win: 0, tie: 0, lose: 0, frac: 0, hist: new Array(11).fill(0) }));
+
+export interface FieldCell {
+  /** Hero's average share of the pot against `opponents` random hands. */
+  share: number;
+  win: number;
+  /** Fraction of trials where the hero shared the best hand. */
+  chop: number;
+  loss: number;
+  trials: number;
+}
+
+/**
+ * Equity of one starting-hand class against N random opponents (2-8), averaged
+ * over every concrete combo of the class: each combo fights the same number of
+ * random fields, so a class is the flat mean of its combos, suits included.
+ * This is the Equity tab's live "Vs N" solve; the pre-solved heads-up ATC
+ * preset stays the Vs 1 numbers.
+ */
+export function classVsField(
+  name: string,
+  opponents: number,
+  trialsPerCombo: number,
+  rules: GameRules,
+  fhOverFlush: boolean,
+  seed: number,
+): FieldCell {
+  const combos = combosOfClass(name);
+  let win = 0;
+  let tie = 0;
+  let lose = 0;
+  let frac = 0;
+  let total = 0;
+  for (let c = 0; c < combos.length; c++) {
+    const r = simulate({
+      hero: combos[c],
+      board: [],
+      players: opponents + 1,
+      known: [],
+      variant: 'nlh',
+      trials: trialsPerCombo,
+      seed: seed + c * 7919,
+      fhOverFlush,
+      rules,
+    });
+    const s = r.seats[0];
+    win += s.win;
+    tie += s.tie;
+    lose += s.lose;
+    frac += s.frac;
+    total += s.win + s.tie + s.lose;
+  }
+  const n = total || 1;
+  return { share: frac / n, win: win / n, chop: tie / n, loss: lose / n, trials: total };
+}
 
 export function validate(spec: Omit<SimSpec, 'trials' | 'seed'>): string | null {
   const used = new Set<number>();
@@ -164,6 +219,8 @@ export function simulate(spec: SimSpec, onProgress?: (p: SimPartial) => boolean)
     // Partial Fisher-Yates over the first `draw` slots.
     for (let i = 0; i < draw; i++) {
       const j = i + Math.floor(rand() * (deck.length - i));
+
+
       const tmp = deck[i];
       deck[i] = deck[j];
       deck[j] = tmp;
