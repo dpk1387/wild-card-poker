@@ -8,8 +8,16 @@ import { Panel, Segmented, Tag, cx } from '../components/ui';
 const GRID = RANKS.map((_, i) => RANKS.map((__, j) => handName(i, j)));
 const NAMES = GRID.flat();
 const BOARDS = 3000;
-const SAVED_RULES = 'king-wild-four-wild-natural-1-quads1';
-const LOCAL_PREFIX = 'wild-card-poker.headsup.';
+const SAVED_RULES: Record<string, string> = {
+  forbidden: 'king-wild-four-wild-natural-1-quads1-forbidden',
+  allowed: 'king-wild-four-wild-natural-1-quads1-allowed',
+};
+/** Bundled dataset per five-of-a-kind setting (the forbidden one is the 2,000-board re-solve). */
+const SAVED_FILE: Record<string, string> = {
+  forbidden: '/headsup/solved_forbidden.json',
+  allowed: '/headsup/solved.json',
+};
+const LOCAL_PREFIX = 'wild-card-poker.headsup.v3.';
 interface SavedData { version: number; boards: number; out: Record<string, number[]>; }
 
 interface Cell {
@@ -83,18 +91,18 @@ export default function MatchupScreen() {
       return;
     }
     const out: Array<Cell | null> = new Array(169).fill(null);
-    const canUseSaved = ruleKey(rules) === SAVED_RULES && fhOverFlush;
+    const canUseSaved = ruleKey(rules) === SAVED_RULES[rules.fiveKind] && fhOverFlush;
     let cancelled = false;
     const heroIndex = NAMES.indexOf(hero);
     if (canUseSaved) {
       try {
-        const local = window.localStorage.getItem(LOCAL_PREFIX + hero);
+        const local = window.localStorage.getItem(LOCAL_PREFIX + rules.fiveKind + '.' + hero);
         if (local) {
           const parsed = JSON.parse(local) as Array<Cell | null>;
           if (parsed.length === 169) { CACHE.set(rk, parsed); setCells(parsed); return () => { cancelled = true; }; }
         }
       } catch { /* use the bundled seed or calculate */ }
-      fetch('/headsup/solved.json').then((response) => response.json() as Promise<SavedData>).then((saved) => {
+      fetch(SAVED_FILE[rules.fiveKind]).then((response) => response.json() as Promise<SavedData>).then((saved) => {
         if (cancelled) return;
         for (let rival = 0; rival < 169; rival++) {
           const low = Math.min(heroIndex, rival), high = Math.max(heroIndex, rival);
@@ -156,7 +164,7 @@ export default function MatchupScreen() {
       finishedWorkers++;
       if (finishedWorkers === workers.length) {
         CACHE.set(rk, out.slice());
-        try { window.localStorage.setItem(LOCAL_PREFIX + hero, JSON.stringify(out)); } catch { /* storage is optional */ }
+        try { window.localStorage.setItem(LOCAL_PREFIX + rules.fiveKind + '.' + hero, JSON.stringify(out)); } catch { /* storage is optional */ }
         if (CACHE.size > CACHE_MAX) CACHE.delete(CACHE.keys().next().value as string);
       }
     };

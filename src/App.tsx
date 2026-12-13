@@ -264,6 +264,25 @@ export default function App() {
 
             <div className="flex flex-wrap items-center gap-4">
               <div className="w-56">
+                <div className="text-xs font-semibold text-slate-200">Five of a kind</div>
+                <div className="text-[11px] leading-snug text-slate-500">
+                  {settings.rules.fiveKind === 'forbidden'
+                    ? 'Forbidden (the default): a five-card rank run falls back to quads, or to a straight flush / royal when the hand also makes one.'
+                    : 'Allowed: five of a kind beats quads and loses only to a straight flush or royal.'}
+                </div>
+              </div>
+              <Segmented
+                value={settings.rules.fiveKind}
+                onChange={(v) => settings.setRules({ ...settings.rules, fiveKind: v === 'allowed' ? 'allowed' : 'forbidden' })}
+                options={[
+                  { value: 'forbidden', label: 'Forbidden', title: 'Five of a kind does not exist; the hand is read as quads (or straight flush / royal)' },
+                  { value: 'allowed', label: 'Allowed', title: 'Five of a kind is a real category below the straight flush' },
+                ]}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="w-56">
                 <div className="text-xs font-semibold text-slate-200">Super Hold'em</div>
                 <div className="text-[11px] leading-snug text-slate-500">Wild cap for the three-hole-card game.</div>
               </div>

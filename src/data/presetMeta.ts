@@ -120,7 +120,9 @@ export function sixStandard(rules: GameRules): boolean {
     rules.three === 'wild' &&
     rules.four === 'four' &&
     rules.five === 'wild' &&
-    rules.quadsCap
+    rules.quadsCap &&
+    // The special datasets were solved when five of a kind was allowed.
+    rules.fiveKind === 'allowed'
   );
 }
 
@@ -129,7 +131,7 @@ export function sixStandard(rules: GameRules): boolean {
  * at nine stack depths, so these rules read a dataset of their own instead of
  * the nearest one from the 108-preset grid.
  */
-const SPECIALS: { key: string; name: string; solved: boolean; rules: Omit<GameRules, 'quadsCap' | 'superWilds'> }[] = [
+const SPECIALS: { key: string; name: string; solved: boolean; rules: Omit<GameRules, 'quadsCap' | 'superWilds' | 'fiveKind'> }[] = [
   {
     key: 'allnat',
     solved: true,
@@ -178,7 +180,9 @@ export function resolveDataset(rules: GameRules): { key: string; exact: boolean;
       s.rules.four === rules.four &&
       s.rules.five === rules.five &&
       s.rules.six === rules.six &&
-      rules.quadsCap,
+      rules.quadsCap &&
+      // The special datasets were solved when five of a kind was allowed.
+      rules.fiveKind === 'allowed',
   );
   if (special) return { key: special.key, exact: true, name: special.name };
   if (sixStandard(rules)) return { key: 'six', exact: true, name: '6s Broadway wild' };

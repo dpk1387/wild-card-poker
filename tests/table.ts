@@ -216,7 +216,8 @@ setLadder(true);
   const ACE = { ...DEFAULT_RULES, two: 'ace' as const };
   const quads = parseCards('As Ah Ad Ac 2s')!;
   ok(bestHand(quads, 5, 0, false)!.cat === QUADS, 'default: A A A A + wild 2 is four of a kind');
-  ok(bestHand(quads, 5, 0, false, 3, 2, ACE)!.cat === FIVE_KIND, '2s as aces: A A A A + wild 2 is five aces');
+  ok(bestHand(quads, 5, 0, false, 3, 2, ACE)!.cat === QUADS, '2s as aces: A A A A + wild 2 is quads (five of a kind forbidden)');
+  ok(bestHand(quads, 5, 0, false, 3, 2, { ...ACE, fiveKind: 'allowed' as const })!.cat === FIVE_KIND, 'five of a kind allowed: A A A A + wild 2 is five aces');
 
   // The 2-as-ace rule does not lift the ban on a wild 2 and a wild 5
   // representing the same rank, so the pair below stays aces and nines.
@@ -248,7 +249,7 @@ setLadder(true);
   const sh = parseCards('2s 2h 9d')!;
   const shBoard = parseCards('9c 9h Ks Qd 8c')!;
   ok(bestSuper(sh, shBoard)!.cat === QUADS, 'super at one wild: two 9s and a wild make quads');
-  ok(bestSuper(sh, shBoard, false, 2, 1)!.cat === FIVE_KIND, 'super at two wilds: five 9s');
+  ok(bestSuper(sh, shBoard, false, 2, 1)!.cat === QUADS, 'super at two wilds: five 9s reads as quads (five of a kind forbidden)');
 }
 
 // --- the quads cap: four of a kind may use at most one wild -----------
@@ -263,7 +264,7 @@ setLadder(true);
     'with the quads cap the same hand falls back to a full house',
   );
   const fiveKings = parseCards('Ks Kh 5c 5d Kd')!;
-  ok(bestHand(fiveKings, 5, 0, false, 3, 2, CAP)!.cat === FIVE_KIND, 'five of a kind is not capped');
+  ok(bestHand(fiveKings, 5, 0, false, 3, 2, CAP)!.cat === QUADS, 'five of a kind forbidden: five kings read as quads');
   const oneWild = parseCards('Ks Kh Kd 5c 9c')!; // one 5 as a king
   ok(bestHand(oneWild, 5, 0, false, 3, 2, CAP)!.cat === QUADS, 'one wild still makes quads under the cap');
 }

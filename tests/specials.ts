@@ -32,9 +32,13 @@ const SEATS = ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 const DEPTHS = [250, 200, 175, 150, 125, 100, 75, 50, 25];
 
 for (const s of SOLO) {
-  const rules: GameRules = { ...DEFAULT_RULES, ...s.rules };
+  // These datasets were solved when five of a kind was allowed, so they only
+  // match exactly under that switch.
+  const rules: GameRules = { ...DEFAULT_RULES, ...s.rules, fiveKind: 'allowed' };
   const d = resolveDataset(rules);
   check(d.key === s.key && d.exact && d.name === s.name, `${s.key} reads its own solve`);
+  const now = resolveDataset({ ...rules, fiveKind: 'forbidden' });
+  check(now.key !== s.key || !now.exact, `${s.key} does not match with five of a kind forbidden`);
 
   const off = resolveDataset({ ...rules, quadsCap: false });
   check(off.key !== s.key || !off.exact, `${s.key} needs the quads cap to match`);
@@ -51,7 +55,7 @@ for (const s of SOLO) {
 }
 
 // The standard game and the 6s house rule keep their old datasets.
-const std = resolveDataset(DEFAULT_RULES);
+const std = resolveDataset({ ...DEFAULT_RULES, fiveKind: 'allowed' });
 check(std.key === 'king_wild_four_cap' && std.exact, 'the standard rules keep the default preset');
 check(DEFAULT_RULES.six === 'natural', '6s are natural by default');
 

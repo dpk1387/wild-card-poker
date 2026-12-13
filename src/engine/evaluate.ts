@@ -15,8 +15,8 @@ import { Card, makeCard, rankOf, suitOf } from './cards';
 import { GameRules } from './rules';
 
 /** The evaluator switches each house rule flips; everything else is fixed. */
-type WildRules = Pick<GameRules, 'two' | 'three' | 'four' | 'five' | 'six' | 'quadsCap'>;
-const NO_RULES: WildRules = { two: 'king', three: 'wild', four: 'four', five: 'wild', six: 'natural', quadsCap: false };
+type WildRules = Pick<GameRules, 'two' | 'three' | 'four' | 'five' | 'six' | 'quadsCap' | 'fiveKind'>;
+const NO_RULES: WildRules = { two: 'king', three: 'wild', four: 'four', five: 'wild', six: 'natural', quadsCap: false, fiveKind: 'forbidden' };
 
 export const HIGH = 0;
 export const PAIR = 1;
@@ -275,6 +275,7 @@ class SubEval {
   twoAsAce = false;
   fourAsAce = false;
   quadsCap = false;
+  fiveKindAllowed = false;
 
   opts: Option[][] = [];
   fo: Option[][] = [[], [], [], [], []];
@@ -426,6 +427,10 @@ class SubEval {
     // other readings of this subset are still searched, so the hand falls back
     // to trips or two pair instead of disappearing.
     if (this.quadsCap && v5cat === QUADS && w > 1) return;
+    // Five of a kind is forbidden under the current default: the reading is
+    // dropped and the hand falls back to the best other reading (usually
+    // quads with the wild kept, or a straight flush when one exists).
+    if (!this.fiveKindAllowed && v5cat === FIVE_KIND) return;
     if (this.has4) {
       for (let i = 0; i < 5; i++) {
         const p = pr[i];
@@ -509,6 +514,7 @@ export function bestHand(
   ev.twoAsAce = rules.two === 'ace';
   ev.fourAsAce = rules.four === 'ace';
   ev.quadsCap = rules.quadsCap === true;
+  ev.fiveKindAllowed = rules.fiveKind === 'allowed';
   const sub = new Int32Array(5);
   const idx = new Int32Array(5);
   const zeroWf = new Uint8Array(5);
@@ -522,6 +528,7 @@ export function bestHand(
     flags: boolean[],
     holes: boolean[],
   ) => {
+    if (cat === FIVE_KIND && rules.fiveKind !== 'allowed') return;
     const r = catRank(cat);
     if (r > bRank || (r === bRank && (w < bW || (w === bW && tb > bTb)))) {
       bRank = r;

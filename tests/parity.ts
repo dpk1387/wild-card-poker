@@ -68,8 +68,8 @@ const CASES: Case[] = [
   { name: '8.20 9TJQ + 4d straight flush', cards: '9h Th Jh Qh 4d', cat: STRAIGHT_FLUSH },
   { name: '8.22 four natural 3s are quads', cards: '3s 3h 3d 3c 9d', cat: QUADS },
   { name: '8.21 AAA25 is four aces', cards: 'As Ah Ad 2s 5c', cat: QUADS },
-  { name: 'five aces from AAAA5', cards: 'As Ah Ad Ac 5c', cat: FIVE_KIND },
-  { name: 'five aces from AA555', cards: 'As Ah 5d 5c 5h', cat: FIVE_KIND },
+  { name: 'five aces from AAAA5 is quads (five of a kind forbidden)', cards: 'As Ah Ad Ac 5c', cat: QUADS },
+  { name: 'five aces from AA555 is quads (five of a kind forbidden)', cards: 'As Ah 5d 5c 5h', cat: QUADS },
   { name: 'royal flush with one wild', cards: 'Ah Kh Qh Jh 2h', cat: ROYAL, wilds: 1 },
   { name: '5 copies a paired board rank', cards: 'Ks Kd 5c 9h Jc', cat: TRIPS, wilds: 1 },
 ];

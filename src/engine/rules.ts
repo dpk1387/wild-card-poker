@@ -34,6 +34,12 @@ export interface GameRules {
    * left alone, so the ladder does not move. On by default.
    */
   quadsCap: boolean;
+  /**
+   * Five of a kind: forbidden (a five-card rank run falls back to quads, or to
+   * a straight flush / royal when the hand also makes one) or allowed.
+   * Forbidden by default.
+   */
+  fiveKind: 'forbidden' | 'allowed';
 }
 
 export const DEFAULT_RULES: GameRules = {
@@ -46,6 +52,7 @@ export const DEFAULT_RULES: GameRules = {
   superWilds: 1,
   // Rule 9.1 is in force: four of a kind may use at most one wild card.
   quadsCap: true,
+  fiveKind: 'forbidden',
 };
 
 const TWO: TwoMode[] = ['ace', 'king', 'natural'];
@@ -71,6 +78,9 @@ export function readRules(raw: string | null): GameRules {
       superWilds: o.superWilds === 2 ? 2 : 1,
       // Saves from before the cap setting existed have no field; the cap is on by default.
       quadsCap: o.quadsCap !== false,
+      // Saves from before this setting existed had five of a kind allowed;
+      // the chosen default from now on is forbidden.
+      fiveKind: o.fiveKind === 'allowed' ? 'allowed' : 'forbidden',
     };
   } catch {
     return { ...DEFAULT_RULES };
@@ -79,4 +89,4 @@ export function readRules(raw: string | null): GameRules {
 
 /** Short identity for a rule set, for cache keys and effect dependencies. */
 export const ruleKey = (r: GameRules): string =>
-  `${r.two}-${r.three}-${r.four}-${r.five}-${r.six}-${r.superWilds}-${r.quadsCap ? 'quads1' : 'quadsany'}`;
+  `${r.two}-${r.three}-${r.four}-${r.five}-${r.six}-${r.superWilds}-${r.quadsCap ? 'quads1' : 'quadsany'}-${r.fiveKind}`;
