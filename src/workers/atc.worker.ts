@@ -28,7 +28,9 @@ self.onmessage = (ev: MessageEvent) => {
   const tick = () => {
     const stop = Math.min(job.end, stopAt ?? job.end, i + 1);
     for (; i < stop; i++) {
-      const cell = classVsField(job.names[i], job.opponents, job.trialsPerCombo, job.rules, job.fhOverFlush, job.seed + i * 7919);
+      // Same seed for every square (common random numbers): each combo index replays the
+      // same opponent/board streams across squares, so noise is shared and comparisons between squares stay stable.
+      const cell = classVsField(job.names[i], job.opponents, job.trialsPerCombo, job.rules, job.fhOverFlush, job.seed);
       port.postMessage({ type: 'cell', id: job.id, index: i, cell });
     }
     if (i < Math.min(job.end, stopAt ?? job.end)) setTimeout(tick, 0);

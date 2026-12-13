@@ -13,11 +13,13 @@ import { heat } from './MatchupScreen';
 type Vs = 'atc' | 'range' | 'field';
 
 const NAMES = RANKS.flatMap((_, i) => RANKS.map((__, j) => handName(i, j)));
-/** Trials per concrete combo in a live Vs N solve: 4,000-12,000 boards stand behind a class. */
-const TRIALS_PER_COMBO = 1000;
+/** Trials per concrete combo in a live Vs N solve: 8,000-24,000 boards stand behind a class. */
+const TRIALS_PER_COMBO = 2000;
 /** Solved Vs N grids, keyed by the rules and the opponent count, kept for the session. */
 const FIELD_CACHE = new Map<string, Array<FieldCell | null>>();
-const FIELD_LOCAL_PREFIX = 'wild-card-poker.atceq.v2.';
+const FIELD_LOCAL_PREFIX = 'wild-card-poker.atceq.v3.';
+/** Gradient stretch for Vs N: equity is measured against the equal share 1/(opp+1), so x2.4 of fair is the top colour. */
+const fieldHeat = (eq: number, opp: number): string => heat(Math.min(1, (eq * (opp + 1)) / 2.4));
 const pct1 = (frac: number): string => `${(100 * frac).toFixed(1)}%`;
 
 const GRID = RANKS.map((_, i) => RANKS.map((__, j) => handName(i, j)));
@@ -116,7 +118,7 @@ export default function EquityScreen() {
     };
     const assign = (worker: Worker, start: number, end: number) => {
       if (start >= end) return complete();
-      worker.postMessage({ id: nextJob++, names: NAMES, start, end, opponents: opp, trialsPerCombo: TRIALS_PER_COMBO, rules, fhOverFlush: true, seed: 987654321 + opp * 1000003 + start * 104729 });
+      worker.postMessage({ id: nextJob++, names: NAMES, start, end, opponents: opp, trialsPerCombo: TRIALS_PER_COMBO, rules, fhOverFlush: true, seed: 987654321 + opp * 1000003 });
     };
     const stealOne = (worker: Worker, thief: number) => {
       for (let other = 0; other < blocks.length; other++) {
@@ -323,7 +325,7 @@ export default function EquityScreen() {
                       hover === name ? 'ring-1 ring-white/80' : '',
                     )}
                     style={{
-                      background: eq === undefined ? '#1C1E22' : heat(eq),
+                      background: eq === undefined ? '#1C1E22' : vs === 'field' ? fieldHeat(eq, opp) : heat(eq),
                       color: eq === undefined ? '#5a6572' : '#f4f6f8',
                       textShadow: '0 1px 1px rgba(0,0,0,0.35)',
                     }}
@@ -403,15 +405,17 @@ export default function EquityScreen() {
               />
             </div>
             <div className="mt-1 flex justify-between text-[10px] tabular-nums text-slate-500">
-              <span>0%</span>
-              <span>25%</span>
-              <span>50%</span>
-              <span>75%</span>
-              <span>100%</span>
+              {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+                <span key={t}>
+                  {vs === 'field'
+                    ? `${Number(((t * 240) / (opp + 1)).toFixed(1))}%`
+                    : `${100 * t}%`}
+                </span>
+              ))}
             </div>
             <div className="mt-2 border-t border-[#242a31] pt-2 text-[10px] leading-relaxed text-slate-500">
               {vs === 'field'
-                ? `Against ${opp} random hands every square drops: the best hand in the game keeps only about a third of the pot. ${atcNote}`
+                ? `Against ${opp} random hands an equal share is only ${Number((100 / (opp + 1)).toFixed(1))}% of the pot, so the scale is stretched to that range: the top colour is the best hand in the game, not a certain win. ${atcNote}`
                 : vs === 'atc'
                   ? atcNote
                   : 'Against a real opening range the floor rises: even the weakest offsuit hands sit in the thirties and forties.'}
@@ -429,7 +433,7 @@ export default function EquityScreen() {
                 <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[#242a31]">
                   <div
                     className="h-full rounded-full"
-                    style={{ width: `${100 * hoverEquity}%`, background: heat(hoverEquity) }}
+                    style={{ width: `${100 * hoverEquity}%`, background: vs === 'field' ? fieldHeat(hoverEquity, opp) : heat(hoverEquity) }}
                   />
                 </div>
                 <div className="mt-2 text-[10px] leading-relaxed text-slate-500">
