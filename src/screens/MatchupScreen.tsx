@@ -3,7 +3,7 @@ import { RANKS, combosOf, handName, pctOf } from '../data/hands';
 import { ruleKey } from '../engine/rules';
 import { matchupOf, pairGroupCount, type BlockerRow } from '../engine/headsup';
 import { useSettings } from '../settings';
-import { Panel, Segmented, Tag, cx } from '../components/ui';
+import { Panel, Tag, cx } from '../components/ui';
 
 const GRID = RANKS.map((_, i) => RANKS.map((__, j) => handName(i, j)));
 const NAMES = GRID.flat();
@@ -80,7 +80,7 @@ const CACHE_MAX = 24;
 
 export default function MatchupScreen() {
   const { rules } = useSettings();
-  const [fhOverFlush, setFhOverFlush] = useState(true);
+  const fhOverFlush = true; // FH > flush is fixed; there is no ladder toggle
   const [hero, setHero] = useState('AA');
   const [cells, setCells] = useState<Array<Cell | null>>(() => new Array(169).fill(null));
   const [hover, setHover] = useState<string | null>(null);
@@ -89,7 +89,7 @@ export default function MatchupScreen() {
   const [blockerRows, setBlockerRows] = useState<BlockerRow[] | null>(null);
   const [blockerFor, setBlockerFor] = useState<string | null>(null);
   const blockerWorker = useRef<Worker | null>(null);
-  const rk = `${ruleKey(rules)}|${fhOverFlush ? 'fh' : 'fl'}|${hero}`;
+  const rk = `${ruleKey(rules)}|fh|${hero}`;
 
   useEffect(() => {
     const hit = CACHE.get(rk);
@@ -306,22 +306,6 @@ export default function MatchupScreen() {
       <Panel
         title="Heads-up matchups"
         hint="Every starting hand against the one you pick, both all in before the flop, five cards to come. Each square averages over every pairing of the two hands’ real combos — a combo that shares a card with yours is blocked and dropped — and over boards. It reads as the win share plus half the chops."
-        right={
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Ladder</span>
-            <Segmented<'fh' | 'fl'>
-              options={[
-                { value: 'fh', label: 'FH > flush', title: 'Full house beats a flush' },
-                { value: 'fl', label: 'Flush > FH', title: 'A flush beats a full house' },
-              ]}
-              value={fhOverFlush ? 'fh' : 'fl'}
-              onChange={(v) => {
-                setFhOverFlush(v === 'fh');
-                setHover(null);
-              }}
-            />
-          </div>
-        }
       >
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
           <label className="block">

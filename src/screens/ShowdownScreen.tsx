@@ -41,7 +41,7 @@ export default function ShowdownScreen() {
   const [board, setBoard] = useState<Array<Card | null>>([null, null, null, null, null]);
   const [hands, setHands] = useState<Array<Array<Card | null>>>([emptyHand(holeN), emptyHand(holeN)]);
   const [pick, setPick] = useState<Pick | null>(null);
-  const [fhOverFlush, setFhOverFlush] = useState(true);
+  const fhOverFlush = true; // FH > flush is fixed; there is no ladder toggle
   const [runCount, setRunCount] = useState(1);
   const [runExtras, setRunExtras] = useState<Array<Array<Card | null>>>([]);
   const [agg, setAgg] = useState<Aggregate | null>(null);
@@ -204,14 +204,6 @@ export default function ShowdownScreen() {
                 { value: 'nlh', label: "Hold'em", title: 'Two hole cards' },
                 { value: 'super', label: "Super Hold'em", title: 'Three hole cards, use one, two or all three' },
                 { value: 'plo', label: 'Omaha', title: 'Four hole cards, exactly two of them and exactly three board cards' },
-              ]}
-            />
-            <Segmented
-              value={fhOverFlush ? 'fh' : 'fl'}
-              onChange={(v) => setFhOverFlush(v === 'fh')}
-              options={[
-                { value: 'fh', label: 'FH > flush' },
-                { value: 'fl', label: 'Flush > FH' },
               ]}
             />
           </div>

@@ -32,7 +32,7 @@ export default function TableScreen() {
   const [hero, setHero] = useState<Hole>(() => emptyHole(2));
   const [board, setBoard] = useState<Array<Card | null>>([null, null, null, null, null]);
   const [players, setPlayers] = useState(2);
-  const [fhOverFlush, setFhOverFlush] = useState(true);
+  const fhOverFlush = true; // FH > flush is fixed; there is no ladder toggle
   const [known, setKnown] = useState<Hole[]>(() => emptyHoles(2));
   const [pick, setPick] = useState<Slot | null>(null);
   const [agg, setAgg] = useState<Aggregate | null>(null);
@@ -127,7 +127,6 @@ export default function TableScreen() {
     boardCards.length ? `-b ${boardCards.map(cardToString).join('')}` : '',
     players > 2 ? `-n ${players}` : '',
     ...pinned.map((h) => `-o ${h.map(cardToString).join('')}`),
-    fhOverFlush ? '' : '-c',
     exact ? '' : `-t ${TRIALS}`,
   ]
     .filter(Boolean)
@@ -526,17 +525,6 @@ export default function TableScreen() {
               )}
             </div>
             <NumField label="Players" value={players} min={2} max={MAX_SEATS} onChange={(n) => setPlayers(Math.max(2, Math.min(MAX_SEATS, Math.round(n))))} width="w-16" />
-            <div>
-              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Ladder</div>
-              <Segmented
-                value={fhOverFlush ? 'fh' : 'fl'}
-                onChange={(v) => setFhOverFlush(v === 'fh')}
-                options={[
-                  { value: 'fh', label: 'FH > flush', title: 'Your ladder: full house outranks a flush' },
-                  { value: 'fl', label: 'Flush > FH', title: 'Printed rulebook order: flush outranks a full house' },
-                ]}
-              />
-            </div>
           </div>
         </div>
       </Panel>
@@ -553,7 +541,7 @@ export default function TableScreen() {
           </p>
         )}
         <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
-          The native tool is still on the printed ladder; add -c only when you want flush above full house. Outs are worked out in the page: one card, every hand, no further cards.
+          The native tool defaults to the same ladder — full house above flush; add -c only if you want the printed order instead. Outs are worked out in the page: one card, every hand, no further cards.
         </p>
       </Panel>
 

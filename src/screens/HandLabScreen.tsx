@@ -27,7 +27,7 @@ export default function HandLabScreen() {
   const [mode, setMode] = useState<Mode>('nlh');
   const [cards, setCards] = useState<Array<Card | null>>(Array(9).fill(null));
   const [pick, setPick] = useState<number | null>(null);
-  const [fhOverFlush, setFhOverFlush] = useState(true);
+  const fhOverFlush = true; // FH > flush is fixed; there is no ladder toggle
 
   const holeSlots = HOLE_SLOTS[mode];
   const boardSlots = BOARD_SLOTS[mode];
@@ -169,16 +169,6 @@ export default function HandLabScreen() {
               <Btn size="sm" variant="ghost" onClick={() => setCards(Array(9).fill(null))}>
                 Clear
               </Btn>
-              <div className="ml-auto">
-                <Segmented
-                  value={fhOverFlush ? 'fh' : 'fl'}
-                  onChange={(v) => setFhOverFlush(v === 'fh')}
-                  options={[
-                    { value: 'fh', label: 'FH > flush' },
-                    { value: 'fl', label: 'Flush > FH' },
-                  ]}
-                />
-              </div>
             </div>
           </div>
         </Panel>
