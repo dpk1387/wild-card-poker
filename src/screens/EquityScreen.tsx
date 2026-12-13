@@ -81,6 +81,8 @@ export default function EquityScreen() {
     } catch { /* storage is optional */ }
 
     let cancelled = false;
+    const liveWorkers: Worker[] = [];
+    const startLive = () => {
     const out: Array<FieldCell | null> = new Array(169).fill(null);
     setFieldCells(out.slice());
     const n = Math.max(1, Math.min(4, (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4));
@@ -133,7 +135,7 @@ export default function EquityScreen() {
       }
       return false;
     };
-    const workers: Worker[] = [];
+    const workers = liveWorkers;
     for (let w = 0; w < n; w++) {
       const worker = new Worker(new URL('../workers/atc.worker.ts', import.meta.url), { type: 'module' });
       workers.push(worker);
@@ -155,9 +157,28 @@ export default function EquityScreen() {
       worker.onerror = () => { cancelled = true; worker.terminate(); };
       assign(worker, block.start, block.end);
     }
+    };
+    // Pre-solved grids ship for the default rules; the file's key must match
+    // the current settings exactly, otherwise fall back to the live solve.
+    if (opp >= 2 && opp <= 4) {
+      fetch(`/field/vs${opp}.json`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (cancelled) return;
+          const rows = data && data.key === fieldKey && Array.isArray(data.cells) && data.cells.length === 169 ? data.cells : null;
+          if (!rows || !rows.every((r: unknown) => Array.isArray(r) && r.every((v) => Number.isFinite(v)))) { startLive(); return; }
+          const restored = rows.map(([share, win, chop, loss, trials]: [number, number, number, number, number]) => ({ share, win, chop, loss, trials }));
+          FIELD_CACHE.set(fieldKey, restored);
+          try { window.localStorage.setItem(FIELD_LOCAL_PREFIX + fieldKey, JSON.stringify(rows)); } catch { /* storage is optional */ }
+          setFieldCells(restored.slice());
+        })
+        .catch(() => { if (!cancelled) startLive(); });
+    } else {
+      startLive();
+    }
     return () => {
       cancelled = true;
-      for (const w of workers) w.terminate();
+      for (const w of liveWorkers) w.terminate();
     };
     // fieldKey carries the rules and the opponent count; `rules`/`opp` are not compared.
     // eslint-disable-next-line react-hooks/exhaustive-deps
