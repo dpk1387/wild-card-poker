@@ -195,7 +195,7 @@ export function cellEquity(
 }
 
 export interface BlockerRow {
-  /** How their suits sit against yours, e.g. "both suits blocked" or "7 blocked · 6 open". */
+  /** How their suits sit against yours, e.g. "both covered" or "T dominates · different suit". */
   label: string;
   /** Their equity (share, chops split) within this suit pattern. */
   share: number;
@@ -206,9 +206,11 @@ export interface BlockerRow {
 }
 
 /**
- * Describe one concrete deal by which of their suits overlap yours. Which of
- * your cards a suit matches matters (their 7 on your K's suit is not their 7
- * on your Q's suit), so offsuit-vs-offsuit patterns name the exact card.
+ * Describe one concrete deal by which of their suits overlap yours, in the
+ * hero card's terms: sharing your top card's suit is "<top> dominates",
+ * sharing your second card's suit is "<second> covered", sharing neither is
+ * "different suit". Which of your cards a suit matches matters (their 7 on
+ * your K's suit is not their 7 on your Q's suit), so orders stay separate.
  */
 function blockerLabel(heroName: string, rivalName: string, pair: [Combo, Combo]): string {
   const [h, r] = pair;
@@ -216,21 +218,23 @@ function blockerLabel(heroName: string, rivalName: string, pair: [Combo, Combo])
   const rs = [r[0] & 3, r[1] & 3];
   const heroPair = heroName.length === 2;
   const heroSuited = !heroPair && heroName.endsWith('s');
-  const rel = (suit: number): string => {
-    if (heroPair) return hs.includes(suit) ? 'blocked' : 'open';
-    if (heroSuited) return suit === hs[0] ? 'same suit' : 'off-suit';
-    if (suit === hs[0]) return `your ${heroName[0]}'s suit`;
-    if (suit === hs[1]) return `your ${heroName[1]}'s suit`;
-    return 'off-suit';
+  const frag = (suit: number): string => {
+    if (heroPair) return hs.includes(suit) ? `${heroName[0]} covered` : 'different suit';
+    if (heroSuited) return suit === hs[0] ? 'same suit' : 'different suit';
+    if (suit === hs[0]) return `${heroName[0]} dominates`;
+    if (suit === hs[1]) return `${heroName[1]} covered`;
+    return 'different suit';
   };
   if (rivalName.length === 2) {
     const matches = rs.filter((suit) => hs.includes(suit)).length;
-    if (matches === 2) return 'both suits blocked';
-    if (matches === 1) return 'one suit blocked';
-    return 'no suits blocked';
+    if (matches === 2) return 'both covered';
+    if (matches === 1) return 'one covered';
+    return 'none covered';
   }
-  if (rs[0] === rs[1]) return `suited: ${rel(rs[0])}`;
-  return `${rivalName[0]} ${rel(rs[0])} · ${rivalName[1]} ${rel(rs[1])}`;
+  if (rs[0] === rs[1]) return `suited: ${frag(rs[0])}`;
+  const a = frag(rs[0]), b = frag(rs[1]);
+  if (a === 'different suit' && b === 'different suit') return 'both different suits';
+  return `${a} · ${b}`;
 }
 
 /**

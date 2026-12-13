@@ -480,10 +480,10 @@ export default function MatchupScreen() {
 
           <div className="rounded-xl border border-[#2a2f37] bg-[#15181d] p-3">
             <div className="mb-1 flex items-baseline justify-between">
-              <span className="text-xs font-semibold text-slate-200">Equity by suit blockers</span>
+              <span className="text-xs font-semibold text-slate-200">Equity by suits</span>
               <span className="text-[10px] text-slate-500">vs {hero}</span>
             </div>
-            <div className="mb-2 text-[10px] text-slate-500">{rival} equity by which of your suits they block. Suited and offsuit patterns stay separate.</div>
+            <div className="mb-2 text-[10px] text-slate-500">{rival} equity when their suits match yours vs when they don't. Suited and offsuit stay separate.</div>
             {blockerRows && blockerFor === rival ? (
               <div className="space-y-2">
                 {blockerRows.map((row) => {
