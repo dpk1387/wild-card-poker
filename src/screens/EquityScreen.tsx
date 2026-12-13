@@ -13,11 +13,11 @@ import { heat } from './MatchupScreen';
 type Vs = 'atc' | 'range' | 'field';
 
 const NAMES = RANKS.flatMap((_, i) => RANKS.map((__, j) => handName(i, j)));
-/** Trials per concrete combo in a live Vs N solve: 400-1,200 boards stand behind a class. */
-const TRIALS_PER_COMBO = 100;
+/** Trials per concrete combo in a live Vs N solve: 4,000-12,000 boards stand behind a class. */
+const TRIALS_PER_COMBO = 1000;
 /** Solved Vs N grids, keyed by the rules and the opponent count, kept for the session. */
 const FIELD_CACHE = new Map<string, Array<FieldCell | null>>();
-const FIELD_LOCAL_PREFIX = 'wild-card-poker.atceq.v1.';
+const FIELD_LOCAL_PREFIX = 'wild-card-poker.atceq.v2.';
 const pct1 = (frac: number): string => `${(100 * frac).toFixed(1)}%`;
 
 const GRID = RANKS.map((_, i) => RANKS.map((__, j) => handName(i, j)));
@@ -294,7 +294,7 @@ export default function EquityScreen() {
         <div className="mt-2 text-[11px] leading-relaxed text-slate-500">
           {caption}
           {vs === 'field'
-            ? ` Solved live: ${TRIALS_PER_COMBO} trials for each of the ${ATC_COMBOS.toLocaleString('en-US')} combos against ${opp} random hands, averaged into the 169 classes (400-1,200 boards behind a square): read these as whole percents. The grid fills as it solves and the result is kept for next time.`
+            ? ` Solved live: ${TRIALS_PER_COMBO.toLocaleString('en-US')} trials for each of the ${ATC_COMBOS.toLocaleString('en-US')} combos against ${opp} random hands, averaged into the 169 classes (${(4 * TRIALS_PER_COMBO).toLocaleString('en-US')}-${(12 * TRIALS_PER_COMBO).toLocaleString('en-US')} boards behind a square): read these as whole percents. The grid fills as it solves and the result is kept for next time.`
             : vs === 'atc'
               ? ` ${ATC_TRIALS.toLocaleString('en-US')} trials for each of the ${ATC_COMBOS.toLocaleString('en-US')} combos, averaged into the 169 classes: read these as whole percents.`
               : ' Your seat does not move the number: it is a property of the vs range, and the seats behind the open have folded.'}
