@@ -17,7 +17,7 @@ const SAVED_FILE: Record<string, string> = {
   forbidden: '/headsup/solved_forbidden.json',
   allowed: '/headsup/solved.json',
 };
-const LOCAL_PREFIX = 'wild-card-poker.headsup.v3.';
+const LOCAL_PREFIX = 'wild-card-poker.headsup.v4.';
 
 /** Suit-blocker breakdowns are cheap enough to solve live, per hovered hand. */
 const BLOCKER_BOARDS = 300;
@@ -117,20 +117,35 @@ export default function MatchupScreen() {
           if (!row) continue;
           const [share, win, chop, loss, , , boards] = row;
           const meta = matchupOf(hero, NAMES[rival]);
+          // Stored rows are from the lower-indexed hand's side. The grid
+          // reads every number from the rival's side, so invert exactly
+          // when your hand is the lower-indexed one.
           out[rival] = heroIndex <= rival
-            ? { share, win, loss, chop, combos: meta.combos, live: meta.live, boards }
-            : { share: 1 - share, win: loss, loss: win, chop, combos: meta.combos, live: meta.live, boards };
+            ? { share: 1 - share, win: loss, loss: win, chop, combos: meta.combos, live: meta.live, boards }
+            : { share, win, loss, chop, combos: meta.combos, live: meta.live, boards };
         }
-        if (out.some((cell) => cell === null)) return;
+        if (out.some((cell) => cell === null)) {
+          // Saved data is partial: show what we have and solve the rest live.
+          setCells(out.slice());
+          runWorkers();
+          return;
+        }
         CACHE.set(rk, out.slice());
         setCells(out.slice());
-      }).catch(() => undefined);
+      }).catch(() => { if (!cancelled) runWorkers(); });
     }
     setCells(out.slice());
 
+    const workers: Worker[] = [];
+    let workersStarted = false;
+    // Live solving only runs when there is no complete saved row: spawning
+    // it alongside the saved data made every square flip from the saved
+    // value to the freshly solved one, one worker block at a time.
+    function runWorkers() {
+      if (workersStarted || cancelled) return;
+      workersStarted = true;
     const n = Math.max(1, Math.min(4, (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4));
     const seed0 = (Math.random() * 0xffffffff) >>> 0;
-    const workers: Worker[] = [];
     // Estimate each square's cost before assigning contiguous blocks. The
     // work in a cell is pair groups x boards, and each board's evaluation
     // gets slower with wild cards in either hand. Measured evaluator time
@@ -219,6 +234,8 @@ export default function MatchupScreen() {
       worker.onerror = () => { cancelled = true; worker.terminate(); };
       assign(worker, block.start, block.end);
     }
+    }
+    if (!canUseSaved) runWorkers();
 
     return () => {
       cancelled = true;
@@ -466,7 +483,7 @@ export default function MatchupScreen() {
               <span className="text-xs font-semibold text-slate-200">Equity by suit blockers</span>
               <span className="text-[10px] text-slate-500">vs {hero}</span>
             </div>
-            <div className="mb-2 text-[10px] text-slate-500">{rival} equity for every way their suits sit against yours. Which of your cards a suit matches is kept separate.</div>
+            <div className="mb-2 text-[10px] text-slate-500">{rival} equity by which of your suits they block. Suited and offsuit patterns stay separate.</div>
             {blockerRows && blockerFor === rival ? (
               <div className="space-y-2">
                 {blockerRows.map((row) => {

@@ -195,7 +195,7 @@ export function cellEquity(
 }
 
 export interface BlockerRow {
-  /** How their suits sit against yours, e.g. "both their suits are yours" or "7: your K suit · 6: a new suit". */
+  /** How their suits sit against yours, e.g. "both suits blocked" or "7 blocked · 6 open". */
   label: string;
   /** Their equity (share, chops split) within this suit pattern. */
   share: number;
@@ -217,27 +217,27 @@ function blockerLabel(heroName: string, rivalName: string, pair: [Combo, Combo])
   const heroPair = heroName.length === 2;
   const heroSuited = !heroPair && heroName.endsWith('s');
   const rel = (suit: number): string => {
-    if (heroPair) return hs.includes(suit) ? 'one of your suits' : 'a new suit';
-    if (heroSuited) return suit === hs[0] ? 'your suit' : 'a new suit';
-    if (suit === hs[0]) return `your ${heroName[0]} suit`;
-    if (suit === hs[1]) return `your ${heroName[1]} suit`;
-    return 'a new suit';
+    if (heroPair) return hs.includes(suit) ? 'blocked' : 'open';
+    if (heroSuited) return suit === hs[0] ? 'same suit' : 'off-suit';
+    if (suit === hs[0]) return `your ${heroName[0]}'s suit`;
+    if (suit === hs[1]) return `your ${heroName[1]}'s suit`;
+    return 'off-suit';
   };
   if (rivalName.length === 2) {
     const matches = rs.filter((suit) => hs.includes(suit)).length;
-    if (matches === 2) return 'both their suits are yours';
-    if (matches === 1) return 'one of their suits is yours';
-    return 'neither suit is yours';
+    if (matches === 2) return 'both suits blocked';
+    if (matches === 1) return 'one suit blocked';
+    return 'no suits blocked';
   }
-  if (rs[0] === rs[1]) return `their suit is ${rel(rs[0])}`;
-  return `${rivalName[0]}: ${rel(rs[0])} · ${rivalName[1]}: ${rel(rs[1])}`;
+  if (rs[0] === rs[1]) return `suited: ${rel(rs[0])}`;
+  return `${rivalName[0]} ${rel(rs[0])} · ${rivalName[1]} ${rel(rs[1])}`;
 }
 
 /**
  * Their equity split by suit-blocker pattern: every way their suits can sit
  * against yours gets its own row, weighted by how many of the real deals fall
  * in it. Patterns are the suit-isomorphic groups the cell already simulates,
- * merged when they read the same (e.g. both of your suits count as "yours"
+ * merged when they read the same (e.g. both of your suits count as blocked
  * against a pair).
  */
 export function blockerBreakdown(
