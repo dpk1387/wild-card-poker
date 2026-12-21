@@ -37,9 +37,13 @@ export const C4_SUPER_PAY: PayRow[] = [
   { cat: STRAIGHT_FLUSH, pay: 10 },
 ];
 
-/** Whether the four-card hand qualifies for a Super Bonus payoff (four of a kind or better). */
+/**
+ * Whether the four-card hand qualifies for a Super Bonus payoff. Four of a
+ * kind and straight flush only: in a four-card hand a straight flush ranks
+ * below four of a kind, so it is named explicitly rather than compared by rank.
+ */
 export function superQualifies(h: SmallHand): boolean {
-  return smallCatRank(h.cat, 4) >= smallCatRank(QUADS, 4);
+  return h.cat === QUADS || h.cat === STRAIGHT_FLUSH;
 }
 
 /** Net multiplier of the Super Bonus bet; 0 when the hand does not qualify. */
@@ -125,7 +129,7 @@ function settle(s: Crazy4State, folded: boolean): Crazy4Result {
   const cmp = compareSmall(p.hand, d.hand);
   const playerHand = p.hand;
   const dealerHand = d.hand;
-  // The dealer qualifies (opens) with king high or better.
+  // The dealer qualifies with king high or better.
   const dealerQualified = smallCatRank(dealerHand.cat, 4) > smallCatRank(HIGH, 4) || topRankOf(dealerHand) >= 13;
   const outcome = cmp > 0 ? 'player' : cmp < 0 ? 'dealer' : 'tie';
   const superPay = superMultiplier(playerHand);

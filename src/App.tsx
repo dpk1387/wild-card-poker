@@ -11,6 +11,11 @@ import EquityScreen from './screens/EquityScreen';
 import MatchupScreen from './screens/MatchupScreen';
 import CasinoScreen from './screens/CasinoScreen';
 import UthScreen from './screens/UthScreen';
+import ThreeCardScreen from './screens/ThreeCardScreen';
+import LetItRideScreen from './screens/LetItRideScreen';
+import PaiGowScreen from './screens/PaiGowScreen';
+import MississippiStudScreen from './screens/MississippiStudScreen';
+import Crazy4Screen from './screens/Crazy4Screen';
 import SettingsScreen from './screens/SettingsScreen';
 import { CardFace } from './components/CardView';
 import { Btn, cx } from './components/ui';
@@ -35,6 +40,11 @@ const ROUTES = [
   { id: 'rules', label: 'Rules' },
   { id: 'casino', label: 'Casino' },
   { id: 'uth', label: 'Ultimate Texas Hold’em' },
+  { id: 'threeCard', label: 'Three Card Poker' },
+  { id: 'letItRide', label: 'Let It Ride' },
+  { id: 'paiGow', label: 'Pai Gow Poker' },
+  { id: 'mississippiStud', label: 'Mississippi Stud' },
+  { id: 'crazy4', label: 'Crazy 4 Poker' },
   { id: 'settings', label: 'Settings' },
 ] as const;
 
@@ -118,9 +128,19 @@ export default function App() {
       case 'rules':
         return <RulesScreen />;
       case 'casino':
-        return <CasinoScreen onUth={() => go('uth')} />;
+        return <CasinoScreen onPlay={go} />;
       case 'uth':
         return <UthScreen onBack={() => go('casino')} />;
+      case 'threeCard':
+        return <ThreeCardScreen onBack={() => go('casino')} />;
+      case 'letItRide':
+        return <LetItRideScreen onBack={() => go('casino')} />;
+      case 'paiGow':
+        return <PaiGowScreen onBack={() => go('casino')} />;
+      case 'mississippiStud':
+        return <MississippiStudScreen onBack={() => go('casino')} />;
+      case 'crazy4':
+        return <Crazy4Screen onBack={() => go('casino')} />;
       case 'settings':
         return <SettingsScreen />;
       default:

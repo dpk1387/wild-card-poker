@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronRight } from 'lucide-react';
-import { bestHand, CATEGORY_LABELS, type HandView } from '../engine/evaluate';
+import { ChevronRight } from 'lucide-react';
+import { bestHand } from '../engine/evaluate';
 import { handName, wildNotes } from '../engine/naming';
 import {
   act,
@@ -14,97 +14,16 @@ import {
   UTH_RULES,
   readUthBet,
   type UthAction,
-  type UthPayRow,
   type UthResult,
   type UthState,
 } from '../engine/uth';
 import { BANKROLL_START, REBUY_AMOUNT, useBankroll } from '../bankroll';
-import { CardFace, type CardSize } from '../components/CardView';
+import { CardFace } from '../components/CardView';
+import { BetCircle, CardBack, GameHeader, HandCards, MiniPay, payLines, signed, Slot } from '../components/casinoUi';
 import { Btn, cx, Stat, Tag } from '../components/ui';
-
-const BACK_SIZE: Record<CardSize, string> = {
-  xs: 'h-8 w-6 rounded-[3px]',
-  sm: 'h-11 w-8 rounded-[4px]',
-  md: 'h-14 w-10 rounded-md',
-  lg: 'h-[4.75rem] w-[3.4rem] rounded-lg',
-};
+import { money } from '../engine/casino';
 
 const BOARD_CAPTIONS = ['Flop', 'Flop', 'Flop', 'Turn', 'River'];
-
-const money = (n: number) => Math.abs(n).toLocaleString('en-US');
-const signed = (n: number) => (n > 0 ? `+${money(n)}` : n < 0 ? `-${money(n)}` : '0');
-
-
-function CardBack() {
-  return (
-    <div
-      title="Dealer hole card"
-      className={cx(
-        'shrink-0 border border-[#3b424c] bg-[repeating-linear-gradient(45deg,#2a2f37_0_4px,#22272f_4px_8px)] shadow-md',
-        BACK_SIZE.md,
-      )}
-    />
-  );
-}
-
-function Slot() {
-  return <div className={cx('shrink-0 border border-dashed border-white/20 bg-black/20', BACK_SIZE.md)} />;
-}
-
-function HandCards({ view }: { view: HandView }) {
-  return (
-    <div className="flex gap-1">
-      {view.final.map((c, k) => (
-        <CardFace key={k} card={c} size="sm" wild={view.wildFlags[k]} printed={view.wildFlags[k] ? view.printed[k] : undefined} />
-      ))}
-    </div>
-  );
-}
-
-/** A compact paytable that sits beside its betting circle. */
-function MiniPay({ title, table, floor, floorOutcome }: { title: string; table: UthPayRow[]; floor: string; floorOutcome: string }) {
-  return (
-    <div className="min-w-0 rounded-xl border border-amber-400/25 bg-black/30 px-3 py-2 text-[11px]">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-200/80">{title}</div>
-      <div className="mt-1 space-y-0.5">
-        {table.map((r) => (
-          <div key={r.cat} className="flex items-center justify-between gap-3">
-            <span className="text-slate-300">{CATEGORY_LABELS[r.cat]}</span>
-            <span className="tnum font-semibold text-emerald-300">{r.pay} to 1</span>
-          </div>
-        ))}
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-slate-500">{floor}</span>
-          <span className="tnum text-slate-500">{floorOutcome}</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** A betting circle on the felt: the stake inside, and once settled the result beneath. */
-function BetCircle({ label, stake, result }: { label: string; stake: number; result?: number }) {
-  const live = stake > 0;
-  return (
-    <div className="flex w-24 flex-col items-center">
-      <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-200/70">{label}</span>
-      <div
-        className={cx(
-          'mt-1 flex h-16 w-16 items-center justify-center rounded-full border-2 text-[13px] font-bold shadow-[inset_0_2px_8px_rgba(0,0,0,0.6)]',
-          live ? 'border-amber-400/80 bg-[#10231a] text-amber-100' : 'border-white/15 bg-black/25 text-slate-500',
-        )}
-      >
-        <span className="tnum">{live ? money(stake) : '—'}</span>
-      </div>
-      {result !== undefined && stake > 0 && (
-        <span className={cx('tnum mt-1 text-[11px] font-semibold', result > 0 ? 'text-emerald-300' : result < 0 ? 'text-rose-300' : 'text-amber-300')}>
-          {result === 0 ? 'push' : signed(result)}
-        </span>
-      )}
-      {result === undefined && stake === 0 && <span className="mt-1 text-[10px] text-slate-600">off</span>}
-    </div>
-  );
-}
 
 export default function UthScreen({ onBack }: { onBack: () => void }) {
   const [st, setSt] = useState<UthState | null>(null);
@@ -201,31 +120,19 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Btn size="sm" variant="ghost" onClick={onBack}>
-            <ArrowLeft size={14} /> Casino
-          </Btn>
-          <div>
-            <h1 className="text-lg font-semibold leading-tight">Wild Card Ultimate Texas Hold&rsquo;em</h1>
-            <p className="text-xs text-slate-500">
-              Fixed paytables and the rulebook&rsquo;s standing wild rules. Table limits {money(UTH_MIN_BET)}&ndash;{money(UTH_MAX_BET)} on the ante; Quads side
-              bet up to {money(UTH_QUADS_MAX)}.
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-3.5 py-1.5 text-right">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Bankroll</div>
-            <div className="tnum text-lg font-semibold leading-tight text-emerald-300">{money(bankroll)}</div>
-          </div>
-          {bankroll < 2 * UTH_MIN_BET && (
-            <Btn variant="primary" onClick={() => setBankroll((b) => b + REBUY_AMOUNT)} title={`Add ${money(REBUY_AMOUNT)} to the bankroll`}>
-              Rebuy +{money(REBUY_AMOUNT)}
-            </Btn>
-          )}
-        </div>
-      </div>
+      <GameHeader
+        onBack={onBack}
+        title="Wild Card Ultimate Texas Hold’em"
+        sub={
+          <>
+            Fixed paytables and the rulebook&rsquo;s standing wild rules. Table limits {money(UTH_MIN_BET)}&ndash;{money(UTH_MAX_BET)} on the ante; Quads side bet up
+            to {money(UTH_QUADS_MAX)}.
+          </>
+        }
+        bankroll={bankroll}
+        canPlay={bankroll >= 2 * UTH_MIN_BET}
+        onRebuy={() => setBankroll((b) => b + REBUY_AMOUNT)}
+      />
 
       {/* Bet setup: only between hands; the ante and Quads bet are typed in */}
       {(!st || done) && (
@@ -355,7 +262,7 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
             <div className="justify-self-center">
               <BetCircle label="Quads" stake={st?.quads ?? 0} result={done && r ? r.quads : undefined} />
             </div>
-            <MiniPay title="Quads side bet pays" table={UTH_QUADS_PAY} floor="Anything else" floorOutcome="loses" />
+            <MiniPay title="Quads side bet pays" lines={payLines(UTH_QUADS_PAY)} notes={[{ label: 'Anything else', value: 'loses' }]} />
 
             <div className="justify-self-center">
               <BetCircle label="Ante" stake={st?.ante ?? 0} result={done && r ? r.ante : undefined} />
@@ -367,7 +274,7 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
             <div className="justify-self-center">
               <BetCircle label="Play" stake={st?.play ?? 0} result={done && r ? (r.folded ? undefined : r.play) : undefined} />
             </div>
-            <MiniPay title="Blind pays (winning hand)" table={UTH_BLIND_PAY} floor="Any other win" floorOutcome="pushes" />
+            <MiniPay title="Blind pays (winning hand)" lines={payLines(UTH_BLIND_PAY)} notes={[{ label: 'Any other win', value: 'pushes' }]} />
           </div>
         </div>
       </div>

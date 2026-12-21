@@ -24,7 +24,7 @@ const COLUMNS: Column[] = [
     title: 'Play',
     links: [
       { id: 'table', title: 'Table', desc: 'Hole cards, a board and up to eight seats, with every best wild hand and your equity.', icon: Table2 },
-      { id: 'casino', title: 'Casino games', desc: 'House games with paytables built for the wild deck. Wild Card Ultimate Texas Hold’em is live.', icon: Dices },
+      { id: 'casino', title: 'Casino games', desc: 'House games with paytables built for the wild deck: Wild Card Ultimate Texas Hold’em, Three Card Poker, Let It Ride, Pai Gow Poker, Mississippi Stud and Crazy 4 Poker.', icon: Dices },
     ],
   },
   {
