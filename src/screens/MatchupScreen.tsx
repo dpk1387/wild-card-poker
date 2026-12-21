@@ -9,8 +9,8 @@ const GRID = RANKS.map((_, i) => RANKS.map((__, j) => handName(i, j)));
 const NAMES = GRID.flat();
 const BOARDS = 3000;
 const SAVED_RULES: Record<string, string> = {
-  forbidden: 'king-wild-four-wild-natural-1-quads1-forbidden',
-  allowed: 'king-wild-four-wild-natural-1-quads1-allowed',
+  forbidden: 'king-wild-four-wild-1-quads1-forbidden',
+  allowed: 'king-wild-four-wild-1-quads1-allowed',
 };
 /** Bundled dataset per five-of-a-kind setting (the forbidden one is the 2,000-board re-solve). */
 const SAVED_FILE: Record<string, string> = {

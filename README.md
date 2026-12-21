@@ -17,7 +17,7 @@ rules can be loaded, ranked, compared and simulated in the browser.
 - **Hand lab** — rank any five or seven cards, or a Super Hold'em or PLO hand. Shows the best
   five, the wild count, what each wild became, the tiebreak, and what the same cards would be
   worth with no wilds. A set of rulebook replays loads the exact cards from named sections
-  (8.3, 8.7, 8.9, 8.20, 8.21, 8.22, 8.24, 3.2, 3.5 …).
+  (8.3, 8.7, 8.9, 8.20, 8.21, 8.22, 8.24, 3.2, R2 …).
 - **Showdown** — one board, up to six hands. Runs the real comparison order: category, then
   fewest wilds, then card strength, then kickers (never wild).
 - **Odds** — exhaustive deal frequencies for five- and seven-card hands, split natural vs

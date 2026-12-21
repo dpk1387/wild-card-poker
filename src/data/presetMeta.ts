@@ -112,20 +112,6 @@ export function labelForKey(key: string): string {
 // The 2s rule moves hands the most, then the 3, 4 and 5, then the cap.
 const WEIGHT = [3, 2, 2, 2, 1];
 
-/** House rule 3.5 has one solve, taken with every other switch at its default. */
-export function sixStandard(rules: GameRules): boolean {
-  return (
-    rules.six === 'broadway' &&
-    rules.two === 'king' &&
-    rules.three === 'wild' &&
-    rules.four === 'four' &&
-    rules.five === 'wild' &&
-    rules.quadsCap &&
-    // The special datasets were solved when five of a kind was allowed.
-    rules.fiveKind === 'allowed'
-  );
-}
-
 /**
  * Games with a single wild rank (or none at all). Each was solved on its own
  * at nine stack depths, so these rules read a dataset of their own instead of
@@ -136,37 +122,31 @@ const SPECIALS: { key: string; name: string; solved: boolean; rules: Omit<GameRu
     key: 'allnat',
     solved: true,
     name: 'every wild rank natural',
-    rules: { two: 'natural', three: 'natural', four: 'natural', five: 'natural', six: 'natural' },
+    rules: { two: 'natural', three: 'natural', four: 'natural', five: 'natural' },
   },
   {
     key: 'twoonly',
     solved: true,
     name: '2s the only wild',
-    rules: { two: 'king', three: 'natural', four: 'natural', five: 'natural', six: 'natural' },
+    rules: { two: 'king', three: 'natural', four: 'natural', five: 'natural' },
   },
   {
     key: 'threeonly',
     solved: true,
     name: '3s the only wild',
-    rules: { two: 'natural', three: 'wild', four: 'natural', five: 'natural', six: 'natural' },
+    rules: { two: 'natural', three: 'wild', four: 'natural', five: 'natural' },
   },
   {
     key: 'fouroonly',
     solved: true,
     name: '4s the only wild',
-    rules: { two: 'natural', three: 'natural', four: 'four', five: 'natural', six: 'natural' },
+    rules: { two: 'natural', three: 'natural', four: 'four', five: 'natural' },
   },
   {
     key: 'fiveonly',
     solved: true,
     name: '5s the only wild',
-    rules: { two: 'natural', three: 'natural', four: 'natural', five: 'wild', six: 'natural' },
-  },
-  {
-    key: 'sixonly',
-    solved: true,
-    name: '6s the only wild',
-    rules: { two: 'natural', three: 'natural', four: 'natural', five: 'natural', six: 'broadway' },
+    rules: { two: 'natural', three: 'natural', four: 'natural', five: 'wild' },
   },
 ];
 
@@ -179,13 +159,11 @@ export function resolveDataset(rules: GameRules): { key: string; exact: boolean;
       s.rules.three === rules.three &&
       s.rules.four === rules.four &&
       s.rules.five === rules.five &&
-      s.rules.six === rules.six &&
       rules.quadsCap &&
       // The special datasets were solved when five of a kind was allowed.
       rules.fiveKind === 'allowed',
   );
   if (special) return { key: special.key, exact: true, name: special.name };
-  if (sixStandard(rules)) return { key: 'six', exact: true, name: '6s Broadway wild' };
   const r = resolvePreset(rules);
   return { ...r, name: labelForKey(r.key) };
 }

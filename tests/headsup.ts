@@ -33,7 +33,7 @@ check(combosOfClass('AKs').length === 4, 'a suited class holds 4 combos');
 check(combosOfClass('AKo').length === 12, 'an offsuit class holds 12 combos');
 
 // Every wild rank switched off: plain short-deck hold'em for the sanity checks.
-const NAT: typeof DEFAULT_RULES = { two: 'natural', three: 'natural', four: 'natural', five: 'natural', six: 'natural', superWilds: 1, quadsCap: true };
+const NAT: typeof DEFAULT_RULES = { two: 'natural', three: 'natural', four: 'natural', five: 'natural', superWilds: 1, quadsCap: true };
 
 // Plain short-deck hold'em: AA against KK is about 81.9% of the pot.
 const t0 = Date.now();

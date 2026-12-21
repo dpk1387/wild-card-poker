@@ -1,8 +1,9 @@
 // Casino checks: the shared helpers and the four-card/short-deck games
 // (Three Card Poker, Let It Ride, Pai Gow Poker, Mississippi Stud, Crazy 4 Poker).
 import { parseCards } from '../src/engine/cards';
-import { bestHand } from '../src/engine/evaluate';
+import { bestHand, HIGH, PAIR, TRIPS } from '../src/engine/evaluate';
 import { compareHands, handName } from '../src/engine/naming';
+import { DEFAULT_RULES } from '../src/engine/rules';
 import {
   best4of5,
   CASINO_RULES,
@@ -12,6 +13,7 @@ import {
   isNaturalPair,
   naturalPairOrBetter,
   pairRankOf,
+  smallHandName,
 } from '../src/engine/casino';
 import {
   act as tcAct,
@@ -82,6 +84,20 @@ const hand5 = (t: string) => bestHand(cards(t), 5, 0b11111, false, 3, 2, CASINO_
   const w3 = evalSmall(cards('As 2c 3d'), 3);
   const s3 = evalSmall(cards('2c 3d 4h'), 3);
   ok(compareSmall(s3, w3) > 0, '4-high three-card straight beats A-2-3');
+
+  // A 6 is an ordinary card: it is never a wild card and never stands for T to A.
+  const a8763 = best4of5(cards('As 8d 7c 6h 3s'));
+  ok(a8763.hand.cat === HIGH && a8763.hand.wilds === 0, 'A8763 stays high card with no wilds (not a pair of aces)');
+  ok(smallHandName(a8763.hand) === 'High card, A' && a8763.discard === 4, `A8763 best four is high card A (${smallHandName(a8763.hand)})`);
+  const a96 = evalSmall(cards('As 6h 9d'), 3);
+  ok(a96.cat === HIGH && a96.wilds === 0, 'a 6 next to an ace does not make a pair of aces');
+  const pair6 = evalSmall(cards('6s 6h 9d'), 3);
+  ok(pair6.cat === PAIR && pair6.wilds === 0 && smallHandName(pair6) === 'Pair of 6s', 'two 6s are a natural pair of sixes');
+  const copy6 = evalSmall(cards('6s 5d 6h'), 3);
+  ok(copy6.cat === TRIPS && copy6.wilds === 1 && smallHandName(copy6) === 'Three of a kind, 6s', 'a 5 may still copy a printed 6');
+  const fiveCard6 = hand5('As 8d 7c 6h 3s');
+  ok(fiveCard6.cat === HIGH && fiveCard6.wilds === 0, 'five-card evaluator also reads a 6 as natural');
+  ok(!('six' in DEFAULT_RULES), 'the rule set has no 6s setting at all');
 }
 
 // ------------------------------------------------------------ Three Card Poker

@@ -20,12 +20,12 @@ function check(ok: boolean, label: string) {
 }
 
 // Rules with a solve of their own but no place in the 108-preset grid.
-const SOLO: { key: string; name: string; rules: Pick<GameRules, 'two' | 'three' | 'four' | 'five' | 'six'> }[] = [
-  { key: 'allnat', name: 'every wild rank natural', rules: { two: 'natural', three: 'natural', four: 'natural', five: 'natural', six: 'natural' } },
-  { key: 'twoonly', name: '2s the only wild', rules: { two: 'king', three: 'natural', four: 'natural', five: 'natural', six: 'natural' } },
-  { key: 'threeonly', name: '3s the only wild', rules: { two: 'natural', three: 'wild', four: 'natural', five: 'natural', six: 'natural' } },
-  { key: 'fouroonly', name: '4s the only wild', rules: { two: 'natural', three: 'natural', four: 'four', five: 'natural', six: 'natural' } },
-  { key: 'fiveonly', name: '5s the only wild', rules: { two: 'natural', three: 'natural', four: 'natural', five: 'wild', six: 'natural' } },
+const SOLO: { key: string; name: string; rules: Pick<GameRules, 'two' | 'three' | 'four' | 'five'> }[] = [
+  { key: 'allnat', name: 'every wild rank natural', rules: { two: 'natural', three: 'natural', four: 'natural', five: 'natural' } },
+  { key: 'twoonly', name: '2s the only wild', rules: { two: 'king', three: 'natural', four: 'natural', five: 'natural' } },
+  { key: 'threeonly', name: '3s the only wild', rules: { two: 'natural', three: 'wild', four: 'natural', five: 'natural' } },
+  { key: 'fouroonly', name: '4s the only wild', rules: { two: 'natural', three: 'natural', four: 'four', five: 'natural' } },
+  { key: 'fiveonly', name: '5s the only wild', rules: { two: 'natural', three: 'natural', four: 'natural', five: 'wild' } },
 ];
 
 const SEATS = ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
@@ -54,10 +54,9 @@ for (const s of SOLO) {
   check(p.size > 0 && p.pot > 0, `${s.key} carries the ante-game pot`);
 }
 
-// The standard game and the 6s house rule keep their old datasets.
+// The standard game keeps its old dataset.
 const std = resolveDataset({ ...DEFAULT_RULES, fiveKind: 'allowed' });
 check(std.key === 'king_wild_four_cap' && std.exact, 'the standard rules keep the default preset');
-check(DEFAULT_RULES.six === 'natural', '6s are natural by default');
 
 console.log(bad ? `${bad} special failures` : 'special checks passed');
 if (bad) process.exit(1);

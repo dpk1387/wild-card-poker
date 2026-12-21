@@ -98,7 +98,6 @@ export default function ChartsScreen() {
     rules.three === 'wild' &&
     rules.four === 'four' &&
     rules.five === 'wild' &&
-    rules.six === 'natural' &&
     rules.quadsCap;
   const isoTable = kind === 'iso' && !isoNoSeat ? iso.limpers[limpers]?.[depthKey]?.[seat] : undefined;
   const isoMap = useMemo(() => {
@@ -233,8 +232,8 @@ export default function ChartsScreen() {
         )}
         {kind === 'iso' && !isoStandard && (
           <p className="mb-3 rounded-lg border border-[#5a4a2a] bg-[#2a2416] px-3 py-2 text-xs text-amber-300/90">
-            Isolation charts exist only for the standard rules (2s not aces, 3s wild, 4s as 4s, 5s wild, 6s natural,
-            quads capped), so these grids ignore your current settings ({presetLabel(rules)}).
+            Isolation charts exist only for the standard rules (2s not aces, 3s wild, 4s as 4s, 5s wild, quads
+            capped), so these grids ignore your current settings ({presetLabel(rules)}).
           </p>
         )}
         {kind === 'iso' ? (

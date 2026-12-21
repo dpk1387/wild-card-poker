@@ -19,7 +19,7 @@ export const PRESETS: Preset[] = [
   { group: 'The bug', label: '9TJQ + 4d makes a straight flush', cards: '9h Th Jh Qh 4d', note: '8.20: the four-natural-card exception lets one 4 change both rank and suit.' },
   { group: 'The bug', label: '4d with KJT9 of spades', cards: 'Ks Js Ts 9s 4d', note: '8.20: the 4d becomes the Qs. Same exception.' },
   { group: 'Restrictions', label: 'A 2 may not be an ace', cards: 'As Ah Ad Ac 2s', note: '3.2: a wild 2 cannot rep an ace, so this is quad aces, not five.' },
-  { group: 'Restrictions', label: 'KTT + 2 + 5 is a full house', cards: 'Ks Th Td 2c 5h', note: '3.5: the 2 and the 5 may not rep the same rank, so they split into tens and kings.' },
+  { group: 'Restrictions', label: 'KTT + 2 + 5 is a full house', cards: 'Ks Th Td 2c 5h', note: 'R2: the 2 and the 5 may not rep the same rank, so they split into tens and kings.' },
   { group: 'Showdown', label: 'Three natural 3s beat a flush', cards: 'As Ah Ad 3c 3d 3h Ks', note: 'A natural full house with no wilds against a flush that needs three suit wilds. Full house wins on your ladder.' },
   { group: 'Showdown', label: 'A wild 2 turns two pair into quads', cards: 'Ks Kh Kd 9c 9d 4s 2s', note: 'Kings full of nines is natural; the 2 buys quad kings instead, and the engine prefers it.' },
 ];

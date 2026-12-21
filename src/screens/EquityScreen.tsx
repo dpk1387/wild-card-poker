@@ -208,7 +208,6 @@ export default function EquityScreen() {
     rules.three !== 'natural' ? 3 : null,
     rules.four !== 'natural' ? 4 : null,
     rules.five !== 'natural' ? 5 : null,
-    rules.six === 'broadway' ? 6 : null,
   ].filter((r): r is number => r !== null);
   const wildName = wild.map((r) => `${r}s`);
   const wildNote = wildName.length

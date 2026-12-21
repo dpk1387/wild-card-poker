@@ -15,18 +15,12 @@ export type ThreeMode = 'wild' | 'uncounted' | 'natural';
 export type FourMode = 'ace' | 'four' | 'natural';
 /** 5s: wild, or not wild at all. */
 export type FiveMode = 'wild' | 'natural';
-/**
- * 6s: house rule 3.5. A 6 may stand for T, J, Q, K or A (never lower, never a
- * suit change). At most two 6s in one hand may be used that way.
- */
-export type SixMode = 'broadway' | 'natural';
 
 export interface GameRules {
   two: TwoMode;
   three: ThreeMode;
   four: FourMode;
   five: FiveMode;
-  six: SixMode;
   /** Super Hold'em wild cap: one wild, or two wilds of which one may be a bug. */
   superWilds: 1 | 2;
   /**
@@ -47,8 +41,6 @@ export const DEFAULT_RULES: GameRules = {
   three: 'wild',
   four: 'four',
   five: 'wild',
-  // House rule 3.5 is optional and off unless it is switched on.
-  six: 'natural',
   superWilds: 1,
   // Rule 9.1 is in force: four of a kind may use at most one wild card.
   quadsCap: true,
@@ -59,7 +51,6 @@ const TWO: TwoMode[] = ['ace', 'king', 'natural'];
 const THREE: ThreeMode[] = ['wild', 'uncounted', 'natural'];
 const FOUR: FourMode[] = ['ace', 'four', 'natural'];
 const FIVE: FiveMode[] = ['wild', 'natural'];
-const SIX: SixMode[] = ['broadway', 'natural'];
 
 /** Parse a stored value, falling back to the defaults on anything unexpected. */
 export function readRules(raw: string | null): GameRules {
@@ -74,7 +65,6 @@ export function readRules(raw: string | null): GameRules {
       three: THREE.includes(o.three as ThreeMode) ? (o.three as ThreeMode) : 'wild',
       four,
       five: FIVE.includes(o.five as FiveMode) ? (o.five as FiveMode) : 'wild',
-      six: SIX.includes(o.six as SixMode) ? (o.six as SixMode) : 'natural',
       superWilds: o.superWilds === 2 ? 2 : 1,
       // Saves from before the cap setting existed have no field; the cap is on by default.
       quadsCap: o.quadsCap !== false,
@@ -89,4 +79,4 @@ export function readRules(raw: string | null): GameRules {
 
 /** Short identity for a rule set, for cache keys and effect dependencies. */
 export const ruleKey = (r: GameRules): string =>
-  `${r.two}-${r.three}-${r.four}-${r.five}-${r.six}-${r.superWilds}-${r.quadsCap ? 'quads1' : 'quadsany'}-${r.fiveKind}`;
+  `${r.two}-${r.three}-${r.four}-${r.five}-${r.superWilds}-${r.quadsCap ? 'quads1' : 'quadsany'}-${r.fiveKind}`;

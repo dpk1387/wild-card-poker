@@ -42,12 +42,6 @@ Every 2, 3, 4 and 5 (16 cards, 30.8% of the deck) can be used as a wild card. A 
 
 **3.4**  FIVE \- PAIR WILD \- May copy the printed rank of any card in the player's own hand or on the board. The suit never changes. \- It may copy its own printed rank; a 5 played as a 5 is natural. \- It copies printed ranks only. It may not copy a rank that another wild card is representing. \- If it copies a wild card's rank, it gains none of that card's abilities. (A 5 that copies a 2's printed rank is a 2; it is not a rank wild.) \- Several wild 5s may represent the same rank. \- Example: K-K-K-5(-\>K) is four kings; K-K-K-5(-\>K)-5(-\>K) is five kings.
 
-**3.5**  SIX \- BROADWAY WILD (an optional house rule, off by default) \- May represent any rank from T up to A (T, J, Q, K, A).
- The suit never changes: a 6 of spades stays a spade.
- It can represent an Ace for any purpose, including pairs, trips, quads, and A-high straights.
- Unlike the 2, it cannot represent any rank below a T (no 9, 8, 7, etc.).
- Max 2 sixes may be used as wilds in one hand.
-
 ## 4\. BUILDING A HAND
 
 **4.1**  Each player makes the best five-card poker hand they can from their seven cards (2 hole \+ 5 community). Exactly five cards are used.  

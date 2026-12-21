@@ -25,7 +25,7 @@ import type { GameRules } from './engine/rules';
 import type { FiveMode, FourMode, ThreeMode, TwoMode } from './engine/rules';
 
 // The suit each wild rank is drawn with in the key: 2s 3h 4d 5c.
-const KEY_SUIT: Record<number, number> = { 2: 3, 3: 2, 4: 1, 5: 0, 6: 3 };
+const KEY_SUIT: Record<number, number> = { 2: 3, 3: 2, 4: 1, 5: 0 };
 
 // The home page is the only navigation: every other page is reached from it and has a way back.
 const ROUTES = [
