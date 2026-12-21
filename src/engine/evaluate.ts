@@ -170,7 +170,13 @@ function key5(c: Int32Array | number[], wf: Uint8Array | number[]): void {
   let no = 0;
   const simple = cat === STRAIGHT || cat === FLUSH || cat === STRAIGHT_FLUSH || cat === ROYAL;
   if (simple) {
-    for (let r = 14; r >= 2; r--) for (let m = 0; m < cnt[r] && no < 5; m++) order[no++] = r;
+    // A straight is measured from its top card, so the wheel (5-high) sits below 6-high.
+    const straight = cat === STRAIGHT || cat === STRAIGHT_FLUSH || cat === ROYAL;
+    if (straight) order[no++] = hi;
+    for (let r = 14; r >= 2 && no < 5; r--) {
+      if (straight && r === hi) continue;
+      for (let m = 0; m < cnt[r] && no < 5; m++) order[no++] = r;
+    }
   } else {
     for (let k = 5; k >= 1; k--)
       for (let r = 14; r >= 2; r--) if (cnt[r] === k) for (let m = 0; m < k; m++) order[no++] = r;

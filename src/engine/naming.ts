@@ -78,26 +78,29 @@ export function wildNotes(v: HandView): Array<{ slot: number; text: string }> {
   const out: Array<{ slot: number; text: string }> = [];
   for (let i = 0; i < 5; i++) {
     if (!v.wildFlags[i]) continue;
-    const p = v.printed[i];
-    const f = v.final[i];
-    const pr = rankOf(p);
-    const ps = suitOf(p);
-    const fr = rankOf(f);
-    const fs = suitOf(f);
-    const kind = pr === 2 ? 'rank wild' : pr === 3 ? 'suit wild' : pr === 4 ? 'bug' : 'pair wild';
-    const what: string[] = [];
-    if (pr === 2) what.push(`becomes the ${single(fr)}`);
-    else if (pr === 3) what.push(`changes suit to ${suitWord(fs)}`);
-    else if (pr === 4) {
-      if (fr !== 4) what.push(`becomes the ${single(fr)}`);
-      if (fs !== ps) what.push(`changes suit to ${suitWord(fs)}`);
-      if (fr === 4 && fs === ps) what.push('plays as a natural 4');
-    } else {
-      what.push(fr === 5 && fs === ps ? 'plays as a natural 5' : `copies the ${single(fr)}`);
-    }
-    out.push({ slot: i, text: `${cardLabel(p)} ${kind}: ${what.join(', ')}` });
+    out.push({ slot: i, text: wildNoteText(v.printed[i], v.final[i]) });
   }
   return out;
+}
+
+/** One wild card's story: "5c pair wild: copies the K". */
+export function wildNoteText(p: Card, f: Card): string {
+  const pr = rankOf(p);
+  const ps = suitOf(p);
+  const fr = rankOf(f);
+  const fs = suitOf(f);
+  const kind = pr === 2 ? 'rank wild' : pr === 3 ? 'suit wild' : pr === 4 ? 'bug' : 'pair wild';
+  const what: string[] = [];
+  if (pr === 2) what.push(`becomes the ${single(fr)}`);
+  else if (pr === 3) what.push(`changes suit to ${suitWord(fs)}`);
+  else if (pr === 4) {
+    if (fr !== 4) what.push(`becomes the ${single(fr)}`);
+    if (fs !== ps) what.push(`changes suit to ${suitWord(fs)}`);
+    if (fr === 4 && fs === ps) what.push('plays as a natural 4');
+  } else {
+    what.push(fr === 5 && fs === ps ? 'plays as a natural 5' : `copies the ${single(fr)}`);
+  }
+  return `${cardLabel(p)} ${kind}: ${what.join(', ')}`;
 }
 
 const SUIT_WORDS = ['clubs', 'diamonds', 'hearts', 'spades'];
