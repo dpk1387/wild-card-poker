@@ -19,7 +19,7 @@ import {
 } from '../engine/uth';
 import { BANKROLL_START, REBUY_AMOUNT, useBankroll } from '../bankroll';
 import { CardFace } from '../components/CardView';
-import { BetCircle, CardBack, GameHeader, HandCards, MiniPay, payLines, signed, Slot } from '../components/casinoUi';
+import { BetCircle, BetInputCircle, CardBack, chipBad, GameHeader, HandCards, MiniPay, payLines, signed, Slot } from '../components/casinoUi';
 import { Btn, cx, Stat, Tag } from '../components/ui';
 import { money } from '../engine/casino';
 
@@ -139,56 +139,6 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
         onRebuy={() => setBankroll((b) => b + REBUY_AMOUNT)}
       />
 
-      {/* Bet setup: only between hands; the ante and Quads bet are typed in */}
-      {(!st || done) && (
-        <div className="rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-4 py-3">
-          <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Ante</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={UTH_MIN_BET}
-                max={UTH_MAX_BET}
-                step={100}
-                value={anteText}
-                onChange={(e) => setAnteText(e.target.value)}
-                className={cx(
-                  'tnum w-32 rounded-md border bg-[#15181d] px-2 py-1 text-sm text-slate-100 focus:outline-none',
-                  betError ? 'border-rose-500/60' : 'border-[#363c45] focus:border-emerald-600',
-                )}
-              />
-            </label>
-            <div className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Blind</span>
-              <span className="tnum py-1 text-sm text-slate-300">{betError ? '—' : money(ante)}</span>
-              <span className="text-[10px] text-slate-500">matches the ante</span>
-            </div>
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Quads bet</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={UTH_QUADS_MAX}
-                step={100}
-                placeholder="Off"
-                value={quadsText}
-                onChange={(e) => setQuadsText(e.target.value)}
-                className={cx(
-                  'tnum w-32 rounded-md border bg-[#15181d] px-2 py-1 text-sm text-slate-100 focus:outline-none',
-                  betError ? 'border-rose-500/60' : 'border-[#363c45] focus:border-emerald-600',
-                )}
-              />
-            </label>
-            <span className="pb-1 text-[11px] text-slate-500">
-              Ante {money(UTH_MIN_BET)}&ndash;{money(UTH_MAX_BET)}; Quads bet up to {money(UTH_QUADS_MAX)}, or leave it empty.
-            </span>
-          </div>
-          {betError && <p className="mt-2 text-[11px] text-rose-300">{betError}</p>}
-        </div>
-      )}
-
       {/* The felt */}
       <div className="relative overflow-hidden rounded-[2.5rem] border-[6px] border-[#4a2f18] bg-[radial-gradient(ellipse_at_center,#1d6b45_0%,#14523a_55%,#0c3827_100%)] px-4 py-6 shadow-[inset_0_0_70px_rgba(0,0,0,0.5)]">
         <div className="pointer-events-none absolute inset-3 rounded-[2rem] border border-emerald-100/10" />
@@ -265,24 +215,54 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
           {/* Betting circles and their paytables */}
           <div className="mt-1 grid w-full max-w-xl grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3">
             <div className="justify-self-center">
-              <BetCircle label="Quads" stake={st?.quads ?? 0} result={done && r ? r.quads : undefined} />
+              {!st || done ? (
+                <BetInputCircle
+                  label="Quads"
+                  value={quadsText}
+                  onChange={setQuadsText}
+                  placeholder="Off"
+                  invalid={quadsText.trim() !== '' && chipBad(quadsText, 0, UTH_QUADS_MAX)}
+                  hint={`Optional Quads side bet, typed in; leave empty for off (up to ${money(UTH_QUADS_MAX)})`}
+                />
+              ) : (
+                <BetCircle label="Quads" stake={st.quads} result={done && r ? r.quads : undefined} />
+              )}
             </div>
             <MiniPay title="Quads side bet pays" lines={payLines(UTH_QUADS_PAY)} notes={[{ label: 'Anything else', value: 'loses' }]} />
 
             <div className="justify-self-center">
-              <BetCircle label="Ante" stake={st?.ante ?? 0} result={done && r ? r.ante : undefined} />
+              {!st || done ? (
+                <BetInputCircle
+                  label="Ante"
+                  value={anteText}
+                  onChange={setAnteText}
+                  invalid={chipBad(anteText, UTH_MIN_BET, UTH_MAX_BET)}
+                  hint="Ante, typed in; the blind always matches it. Enter deals."
+                  onEnter={start}
+                />
+              ) : (
+                <BetCircle label="Ante" stake={st.ante} result={done && r ? r.ante : undefined} />
+              )}
             </div>
             <div className="justify-self-start">
-              <BetCircle label="Blind" stake={st?.blind ?? 0} result={done && r ? r.blind : undefined} />
+              {st ? (
+                <BetCircle label="Blind" stake={st.blind} result={done && r ? r.blind : undefined} />
+              ) : (
+                <BetCircle label="Blind" stake={betError ? 0 : ante} sub="matches the ante" />
+              )}
             </div>
 
             <div className="justify-self-center">
-              <BetCircle label="Play" stake={st?.play ?? 0} result={done && r ? (r.folded ? undefined : r.play) : undefined} />
+              <BetCircle label="Play" stake={st?.play ?? 0} result={done && r ? (r.folded ? undefined : r.play) : undefined} sub={!st ? 'chosen after the deal' : undefined} />
             </div>
             <MiniPay title="Blind pays (winning hand)" lines={payLines(UTH_BLIND_PAY)} notes={[{ label: 'Any other win', value: 'pushes' }]} />
           </div>
         </div>
       </div>
+
+      {betError && (!st || done) && (
+        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-2.5 text-[12px] text-rose-200">{betError}</div>
+      )}
 
       {/* Status and actions */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-4 py-3">
