@@ -1,5 +1,5 @@
 // Shared pieces of the Wild Card casino tables: the felt, cards, betting
-// circles, paytables, typed bet fields and the bankroll panel.
+// circles (including the ones you type the stake into), paytables and the bankroll panel.
 
 import type { ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
@@ -65,6 +65,26 @@ export function payLines(table: PayRow[], labels: Record<number, string> = CATEG
   return table.map((r) => ({ label: labels[r.cat] ?? String(r.cat), value: `${r.pay} to 1` }));
 }
 
+/**
+ * Paytable lines with equal pays grouped: highest pay first, categories sharing
+ * a pay joined on one line. `extraNames` adds a named hand to the group for its pay.
+ */
+export function groupedPayLines(
+  table: PayRow[],
+  labels: Record<number, string> = CATEGORY_LABELS,
+  extraNames: Partial<Record<number, string>> = {},
+): PayLine[] {
+  const byPay = new Map<number, string[]>();
+  for (const r of table) {
+    byPay.set(r.pay, [...(byPay.get(r.pay) ?? []), labels[r.cat] ?? String(r.cat)]);
+  }
+  for (const [pay, name] of Object.entries(extraNames)) {
+    const p = Number(pay);
+    if (name) byPay.set(p, [name, ...(byPay.get(p) ?? [])]);
+  }
+  return [...byPay.entries()].sort((a, b) => b[0] - a[0]).map(([pay, names]) => ({ label: names.join(', '), value: `${pay} to 1` }));
+}
+
 /** A compact paytable that sits beside its betting circle. */
 export function MiniPay({ title, lines, notes }: { title: string; lines: PayLine[]; notes?: PayLine[] }) {
   return (
@@ -89,7 +109,7 @@ export function MiniPay({ title, lines, notes }: { title: string; lines: PayLine
 }
 
 /** A betting circle on the felt: the stake inside, and once settled the result beneath. */
-export function BetCircle({ label, stake, result }: { label: string; stake: number; result?: number }) {
+export function BetCircle({ label, stake, result, sub }: { label: string; stake: number; result?: number; sub?: ReactNode }) {
   const live = stake > 0;
   return (
     <div className="flex w-24 flex-col items-center">
@@ -102,14 +122,73 @@ export function BetCircle({ label, stake, result }: { label: string; stake: numb
       >
         <span className="tnum">{live ? money(stake) : '—'}</span>
       </div>
-      {result !== undefined && stake > 0 && (
+      {sub !== undefined ? (
+        <span className="mt-1 text-center text-[10px] leading-tight text-slate-500">{sub}</span>
+      ) : result !== undefined && stake > 0 ? (
         <span className={cx('tnum mt-1 text-[11px] font-semibold', result > 0 ? 'text-emerald-300' : result < 0 ? 'text-rose-300' : 'text-amber-300')}>
           {result === 0 ? 'push' : signed(result)}
         </span>
+      ) : (
+        stake === 0 && result === undefined && <span className="mt-1 text-[10px] text-slate-600">off</span>
       )}
-      {result === undefined && stake === 0 && <span className="mt-1 text-[10px] text-slate-600">off</span>}
     </div>
   );
+}
+
+/** A betting circle you type the stake into: the bet is entered right on the felt. */
+export function BetInputCircle({
+  label,
+  value,
+  onChange,
+  placeholder = '—',
+  invalid,
+  sub,
+  hint,
+  onEnter,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  invalid?: boolean;
+  sub?: ReactNode;
+  hint?: string;
+  onEnter?: () => void;
+}) {
+  return (
+    <label className="flex w-24 flex-col items-center" title={hint}>
+      <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-200/70">{label}</span>
+      <input
+        type="number"
+        inputMode="numeric"
+        step={100}
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && onEnter) {
+            e.preventDefault();
+            onEnter();
+            e.currentTarget.blur();
+          }
+        }}
+        className={cx(
+          'tnum mt-1 h-16 w-16 rounded-full border-2 bg-[#10231a] text-center text-[13px] font-bold text-amber-100 shadow-[inset_0_2px_8px_rgba(0,0,0,0.6)] placeholder:text-slate-500 focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
+          invalid ? 'border-rose-400/80 focus:border-rose-300' : 'border-amber-400/60 focus:border-amber-300',
+        )}
+      />
+      {sub !== undefined && <span className="mt-1 text-center text-[10px] leading-tight text-slate-500">{sub}</span>}
+    </label>
+  );
+}
+
+/** True when a typed chip amount is outside its own range; used to mark the circle red. */
+export function chipBad(text: string, min: number, max: number, off = false): boolean {
+  const t = text.trim();
+  if (off && t === '') return false;
+  const n = t === '' ? NaN : Number(t);
+  return !Number.isInteger(n) || n < min || n > max;
 }
 
 /** The felt: a bordered green table that holds the dealer, board and player rows. */
@@ -119,47 +198,6 @@ export function Felt({ children }: { children: ReactNode }) {
       <div className="pointer-events-none absolute inset-3 rounded-[2rem] border border-emerald-100/10" />
       <div className="relative mx-auto flex max-w-2xl flex-col items-center gap-4">{children}</div>
     </div>
-  );
-}
-
-/** A typed chip amount for the bet setup bar. */
-export function BetInput({
-  label,
-  value,
-  onChange,
-  min,
-  max,
-  step = 100,
-  placeholder,
-  invalid,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  min: number;
-  max: number;
-  step?: number;
-  placeholder?: string;
-  invalid?: boolean;
-}) {
-  return (
-    <label className="flex flex-col gap-1">
-      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{label}</span>
-      <input
-        type="number"
-        inputMode="numeric"
-        min={min}
-        max={max}
-        step={step}
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={cx(
-          'tnum w-32 rounded-md border bg-[#15181d] px-2 py-1 text-sm text-slate-100 focus:outline-none',
-          invalid ? 'border-rose-500/60' : 'border-[#363c45] focus:border-emerald-600',
-        )}
-      />
-    </label>
   );
 }
 

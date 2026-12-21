@@ -10,13 +10,28 @@ import {
   type LirState,
 } from '../engine/letItRide';
 import { CASINO_MAX_BET, CASINO_MIN_BET, money } from '../engine/casino';
+import { CATEGORY_LABELS } from '../engine/evaluate';
 import { handName, wildNotes } from '../engine/naming';
 import { BANKROLL_START, REBUY_AMOUNT, useBankroll } from '../bankroll';
 import { CardFace } from '../components/CardView';
-import { BetCircle, BetInput, Felt, GameHeader, HandBlock, HandCards, MiniPay, payLines, ResultPanel, signed, Slot } from '../components/casinoUi';
+import {
+  BetCircle,
+  BetInputCircle,
+  chipBad,
+  Felt,
+  GameHeader,
+  groupedPayLines,
+  HandBlock,
+  HandCards,
+  MiniPay,
+  ResultPanel,
+  signed,
+  Slot,
+} from '../components/casinoUi';
 import { Btn, Stat } from '../components/ui';
 
 const BOARD_CAPTIONS = ['Card 1', 'Card 2'];
+const SPOT_LABELS = ['Bet 1', 'Bet 2', '$'];
 
 export default function LetItRideScreen({ onBack }: { onBack: () => void }) {
   const [st, setSt] = useState<LirState | null>(null);
@@ -25,10 +40,11 @@ export default function LetItRideScreen({ onBack }: { onBack: () => void }) {
   const [betText, setBetText] = useState(String(CASINO_MIN_BET));
 
   const { bet, error: betError } = readLirBet(betText, bankroll);
-  const canDeal = betError === null;
+  const canDeal = betError === null && !(st && st.phase !== 'done');
+  const dealt = !!st && st.phase !== 'done';
 
   const start = () => {
-    if (!canDeal) return;
+    if (!canDeal || dealt) return;
     setBankroll((b) => b - 3 * bet);
     setSt(deal(Math.random, { bet }));
     setHands((h) => h + 1);
@@ -45,13 +61,17 @@ export default function LetItRideScreen({ onBack }: { onBack: () => void }) {
     }
   };
 
-  // Keyboard: R rides, P pulls back. Ignored while typing in the bet field.
+  // Keyboard: R rides, P pulls the current bet back, Enter deals. Ignored while typing in a bet circle.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || !st || st.phase === 'done') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
       const k = e.key.toLowerCase();
+      if (!st || st.phase === 'done') {
+        if (k === 'enter' && canDeal) start();
+        return;
+      }
       if (k === 'r') apply({ type: 'ride' });
       else if (k === 'p') apply({ type: 'pull' });
     };
@@ -61,22 +81,25 @@ export default function LetItRideScreen({ onBack }: { onBack: () => void }) {
 
   const done = st?.phase === 'done';
   const r = st?.result;
+  // Spot 1 is pulled by the first decision, spot 2 by the second; the $ spot always rides.
+  const liveStake = (i: number) => (st && i >= st.pulled ? st.bet : 0);
+  const nextSpot = st?.phase === 'first' ? 'Bet 1' : 'Bet 2';
 
   const status = !st
     ? canDeal
-      ? 'Enter the bet amount, then press Deal. It is placed on all three spots.'
-      : 'The bankroll is below the table minimum. Rebuy to keep playing.'
-    : !done
-      ? st.phase === 'first'
-        ? 'Your three cards are out. Let the first bet ride, or pull it back, as the first community card is turned.'
-        : 'First community card is out. Let the second bet ride, or pull it back, as the last community card is turned.'
-      : r!.pay > 0
+      ? `Type the bet right in a circle; it goes on all three spots. Then press Deal.`
+      : 'The bankroll cannot cover three minimum bets. Rebuy to keep playing.'
+    : done
+      ? r!.pay > 0
         ? `Your hand pays ${r!.pay} to 1 on each of the ${r!.live} bet${r!.live === 1 ? '' : 's'} still up.`
-        : r!.pay === 0
-          ? `Your hand does not pay. The ${r!.live} bet${r!.live === 1 ? '' : 's'} still up lose${r!.live === 1 ? 's' : ''}.`
-          : '';
+        : `Your hand does not pay. The ${r!.live} bet${r!.live === 1 ? '' : 's'} still up lose${r!.live === 1 ? 's' : ''}.`
+      : st!.phase === 'first'
+        ? 'Your three cards are out. Card 1 is about to be turned: let Bet 1 ride (R), or pull Bet 1 back (P). The $ bet always rides.'
+        : 'Card 1 is out. Card 2 is about to be turned: let Bet 2 ride (R), or pull Bet 2 back (P). The $ bet always rides.';
 
-  const payLabel = LIR_PAIR_FLOOR === 12 ? 'Natural pair, queens or better' : 'Natural pair';
+  const payLines = groupedPayLines(LIR_PAY, CATEGORY_LABELS, {
+    1: LIR_PAIR_FLOOR === 12 ? 'Natural pair, queens or better' : 'Natural pair',
+  });
 
   return (
     <div className="space-y-4">
@@ -85,7 +108,7 @@ export default function LetItRideScreen({ onBack }: { onBack: () => void }) {
         title="Wild Card Let It Ride"
         sub={
           <>
-            Three equal bets, three hole cards and two community cards. Bet {money(CASINO_MIN_BET)}&ndash;{money(CASINO_MAX_BET)} on each of the three spots.
+            Three equal bets (Bet 1, Bet 2 and $), three hole cards and two community cards. Bet {money(CASINO_MIN_BET)}&ndash;{money(CASINO_MAX_BET)} on each spot.
           </>
         }
         bankroll={bankroll}
@@ -93,29 +116,15 @@ export default function LetItRideScreen({ onBack }: { onBack: () => void }) {
         onRebuy={() => setBankroll((b) => b + REBUY_AMOUNT)}
       />
 
-      {(!st || done) && (
-        <div className="rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-4 py-3">
-          <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
-            <BetInput label="Bet each spot" value={betText} onChange={setBetText} min={CASINO_MIN_BET} max={CASINO_MAX_BET} invalid={!!betError} />
-            <div className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total at stake</span>
-              <span className="tnum py-1 text-sm text-slate-300">{betError ? '—' : money(3 * bet)}</span>
-              <span className="text-[10px] text-slate-500">three equal bets</span>
-            </div>
-            <span className="pb-1 text-[11px] text-slate-500">
-              Bet {money(CASINO_MIN_BET)}&ndash;{money(CASINO_MAX_BET)} per spot; the bankroll must cover all three.
-            </span>
-          </div>
-          {betError && <p className="mt-2 text-[11px] text-rose-300">{betError}</p>}
-        </div>
-      )}
-
       <Felt>
         <div className="flex flex-wrap items-start justify-center gap-x-2.5 gap-y-2">
           {Array.from({ length: 2 }, (_, i) => (
             <div key={i} className="flex flex-col items-center gap-1">
               {st && i < st.board.length ? <CardFace card={st.board[i]} size="md" /> : <Slot />}
-              <span className="text-[9px] font-semibold uppercase tracking-wider text-emerald-100/45">{BOARD_CAPTIONS[i]}</span>
+              <span className="text-[9px] font-semibold uppercase tracking-wider text-emerald-100/45">
+                {BOARD_CAPTIONS[i]}
+                {st && st.phase !== 'done' && i === st.board.length ? ' — decides ' + nextSpot : ''}
+              </span>
             </div>
           ))}
         </div>
@@ -142,35 +151,52 @@ export default function LetItRideScreen({ onBack }: { onBack: () => void }) {
         </div>
 
         <div className="mt-1 flex w-full flex-col items-center gap-3">
-          <div className="flex items-center justify-center gap-2">
-            <BetCircle label="Bet 1" stake={st ? st.bet : 0} result={done && r ? (r.live >= 1 ? r.perBet : undefined) : undefined} />
-            <BetCircle label="Bet 2" stake={st && st.pulled < 2 ? st.bet : 0} result={done && r ? (r.live >= 2 ? r.perBet : undefined) : undefined} />
-            <BetCircle label="Bet 3" stake={st && st.pulled < 1 ? st.bet : 0} result={done && r ? (r.live >= 3 ? r.perBet : undefined) : undefined} />
+          <div className="flex flex-wrap items-start justify-center gap-2">
+            {SPOT_LABELS.map((label, i) =>
+              !dealt ? (
+                <BetInputCircle
+                  key={label}
+                  label={label}
+                  value={betText}
+                  onChange={setBetText}
+                  invalid={chipBad(betText, CASINO_MIN_BET, CASINO_MAX_BET)}
+                  hint={`Bet per spot, typed in; the same amount goes on all three spots${label === '$' ? '. The $ bet always rides.' : '.'}`}
+                  onEnter={start}
+                />
+              ) : (
+                <BetCircle
+                  key={label}
+                  label={label}
+                  stake={liveStake(i)}
+                  result={done && r ? r.bets[i] : undefined}
+                />
+              ),
+            )}
           </div>
           <div className="w-full max-w-sm">
-            <MiniPay
-              title="Pays per live bet"
-              lines={[{ label: payLabel, value: '1 to 1' }, ...payLines(LIR_PAY)]}
-              notes={[{ label: 'Natural pair below queens, wild pair', value: 'loses' }]}
-            />
+            <MiniPay title="Pays per live bet" lines={payLines} notes={[{ label: 'Wild pair, lower natural pair', value: 'loses' }]} />
           </div>
         </div>
       </Felt>
 
+      {betError && (
+        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-2.5 text-[12px] text-rose-200">{betError}</div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-4 py-3">
         <p className="text-xs text-slate-300">{status}</p>
         <div className="flex flex-wrap items-center gap-2">
-          {!st || done ? (
+          {!dealt ? (
             <Btn variant="primary" onClick={start} disabled={!canDeal}>
               <ChevronRight size={16} /> {st ? 'Deal next hand' : 'Deal'}
             </Btn>
           ) : (
             <>
-              <Btn variant="primary" onClick={() => apply({ type: 'ride' })} title="Keep the next bet up and turn the next card (R)">
+              <Btn variant="primary" onClick={() => apply({ type: 'ride' })} title={`Keep ${nextSpot} up and turn the next card (R)`}>
                 Let it ride (R)
               </Btn>
-              <Btn variant="subtle" onClick={() => apply({ type: 'pull' })} title="Take the next bet back before the card is turned (P)">
-                Pull back (P)
+              <Btn variant="subtle" onClick={() => apply({ type: 'pull' })} title={`Take ${nextSpot} back before the card is turned (P)`}>
+                Pull {nextSpot} back (P)
               </Btn>
             </>
           )}
@@ -187,16 +213,22 @@ export default function LetItRideScreen({ onBack }: { onBack: () => void }) {
                 {r.pulled === 0
                   ? 'All three bets rode.'
                   : r.pulled === 1
-                    ? 'One bet was pulled back before the first card, so it was returned whole.'
-                    : 'Two bets were pulled back, so both were returned whole.'}{' '}
+                    ? 'Bet 1 was pulled back before the first card, so it was returned whole.'
+                    : 'Bet 1 and Bet 2 were pulled back, so both were returned whole. The $ bet always rides.'}{' '}
                 {r.pay > 0 ? `Each live bet paid ${r.pay} to 1.` : 'The live bets lost.'}
               </p>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Stat label="Bets live" value={`${r.live} of 3`} sub={`${money(st.bet)} each`} />
-            <Stat label="Per live bet" value={signed(r.perBet)} tone={r.perBet > 0 ? 'win' : 'lose'} sub={r.pay > 0 ? `${r.pay} to 1` : 'no pay'} />
-            <Stat label="Pulled back" value={money(r.pulled * st.bet)} tone="tie" sub="returned" />
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {SPOT_LABELS.map((label, i) => (
+              <Stat
+                key={label}
+                label={label}
+                value={i < r.pulled ? 'pulled' : signed(r.bets[i])}
+                tone={i < r.pulled ? 'tie' : r.bets[i] > 0 ? 'win' : 'lose'}
+                sub={`${money(st.bet)} stake`}
+              />
+            ))}
             <Stat label="Net" value={signed(r.net)} tone={r.net > 0 ? 'win' : r.net < 0 ? 'lose' : 'tie'} />
           </div>
         </ResultPanel>
@@ -206,12 +238,13 @@ export default function LetItRideScreen({ onBack }: { onBack: () => void }) {
         <section className="rounded-xl border border-[#2a2f37] bg-[#1a1e24] p-4">
           <h2 className="text-sm font-semibold tracking-wide text-slate-100">How it plays</h2>
           <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-400">
-            <li>• Put the same bet on all three spots. You get three cards and two community cards, turned one at a time.</li>
-            <li>• Before each of the first two community cards is turned, let the next bet ride (R) or pull it back (P). The first bet always stays up.</li>
+            <li>• Put the same bet on all three spots: Bet 1, Bet 2 and $. Type it in any circle and it goes on all three.</li>
+            <li>• You get three cards and two community cards, turned one at a time.</li>
+            <li>• Before Card 1 is turned you decide on Bet 1; before Card 2 is turned you decide on Bet 2. Let the bet ride (R) or pull that bet back (P). The $ bet always rides.</li>
             <li>• Your best five of your three cards plus the two community cards is paid under the wild rules.</li>
             <li>• Pairs pay only when they are natural, and only queens or better: a pair made with a wild 2, 3, 4 or 5 pays nothing, and neither does a natural pair below queens.</li>
-            <li>• Two pair, three of a kind, straight, flush, full house, four of a kind, straight flush and royal flush all pay, natural or made with wilds.</li>
-            <li>• The paytable sits on the felt. A hand that does not pay loses each bet still up; pulled bets are returned whole.</li>
+            <li>• Natural pair queens or better, two pair, three of a kind, straight, flush and full house pay 1 to 1; four of a kind 2 to 1; straight flush 10 to 1; royal flush 20 to 1. All of them pay natural or made with wilds.</li>
+            <li>• A hand that does not pay loses each bet still up; pulled bets are returned whole. Enter deals the next hand.</li>
           </ul>
         </section>
         <section className="rounded-xl border border-[#2a2f37] bg-[#1a1e24] p-4">

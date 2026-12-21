@@ -59,7 +59,8 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
     }
   };
 
-  // Keyboard: C checks, F folds. Ignored while a hand cannot take that action.
+  // Keyboard: C checks, F folds, P plays the big bet: 4x pre-flop, 2x on the flop, 1x on the river.
+  // Ignored while typing in a bet field or when the hand cannot take that action.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || !st || st.phase === 'done') return;
@@ -68,6 +69,10 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
       const k = e.key.toLowerCase();
       if (k === 'c' && st.phase !== 'river') apply({ type: 'check' });
       else if (k === 'f' && st.phase === 'river') apply({ type: 'fold' });
+      else if (k === 'p') {
+        const mult = st.phase === 'preflop' ? 4 : st.phase === 'flop' ? 2 : 1;
+        if (legalPlays(st).includes(mult)) apply({ type: 'play', mult });
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -97,14 +102,14 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
 
   const status = !st
     ? canDeal
-      ? 'Enter the ante and, if you want it, the Quads side bet, then press Deal.'
+      ? 'Type the ante and, if you want it, the Quads side bet right in their circles, then press Deal.'
       : 'The bankroll is below the 100 table minimum. Rebuy to keep playing.'
     : !done
       ? st.phase === 'preflop'
-        ? 'Pre-flop: check, or play 3x or 4x to see the whole board at once.'
+        ? 'Pre-flop: check (C), or play 3x or 4x (P) to see the whole board at once.'
         : st.phase === 'flop'
-          ? 'Flop: check, or play 2x to see the last two cards at once.'
-          : 'No more free cards: play 1x or fold.'
+          ? 'Flop: check (C), or play 2x (P) to see the last two cards at once.'
+          : 'No more free cards: play 1x (P) or fold (F).'
       : (r!.folded
           ? 'You folded. The dealer takes the ante and the blind.'
           : r!.outcome === 'player'
@@ -297,9 +302,9 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
                     variant={plays.length === 1 || m === plays[0] ? 'primary' : 'subtle'}
                     disabled={stake > bankroll}
                     onClick={() => apply({ type: 'play', mult: m })}
-                    title={stake > bankroll ? 'Not enough bankroll for this Play bet' : undefined}
+                    title={stake > bankroll ? 'Not enough bankroll for this Play bet' : m === plays[plays.length - 1] ? `Play ${m}x (P)` : undefined}
                   >
-                    Play {m}x ({money(stake)})
+                    Play {m}x ({money(stake)}){m === plays[plays.length - 1] ? ' (P)' : ''}
                   </Btn>
                 );
               })}
@@ -380,10 +385,10 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
         <section className="rounded-xl border border-[#2a2f37] bg-[#1a1e24] p-4">
           <h2 className="text-sm font-semibold tracking-wide text-slate-100">How it plays</h2>
           <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-400">
-            <li>• Post the ante, a matching blind and optionally the Quads side bet (up to {money(UTH_QUADS_MAX)}).</li>
-            <li>• Pre-flop: check (C) or Play 3x / 4x the ante to run out the whole board.</li>
-            <li>• After the flop, if you checked: Play 2x the ante or check (C) again.</li>
-            <li>• After the river, if you checked twice: Play 1x the ante or fold (F).</li>
+            <li>• Type the ante (a matching blind goes with it) and optionally the Quads side bet, up to {money(UTH_QUADS_MAX)}, right in their circles; leave Quads empty for off.</li>
+            <li>• Pre-flop: check (C) or Play 3x / 4x (P plays 4x) the ante to run out the whole board.</li>
+            <li>• After the flop, if you checked: Play 2x the ante (P) or check (C) again.</li>
+            <li>• After the river, if you checked twice: Play 1x the ante (P) or fold (F).</li>
             <li>• The dealer must qualify with three of a kind or better. A pair does not qualify: then ante and blind push and only the Play bet is decided. Once the hand is over, the dealer&rsquo;s best five cards are highlighted.</li>
             <li>• Both sides play their best five of seven under the rulebook: wild 2s and 3s, bug 4s, 5s copying a rank, at most three wilds and two bugs, and the quads cap.</li>
             <li>• A winning Blind pays only from four of a kind up. The Quads bet pays on your seven cards whether you win, lose or fold; a chop is not a win, so another hand loses it.</li>

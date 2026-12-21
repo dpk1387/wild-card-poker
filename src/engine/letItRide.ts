@@ -1,6 +1,7 @@
-// Wild Card Let It Ride: three equal bets, three hole cards and two community
-// cards dealt one at a time. After each of the first two cards the player may
-// pull the next bet back or let it ride.
+// Wild Card Let It Ride: three equal bets (bet 1, bet 2 and the $ bet), three
+// hole cards and two community cards dealt one at a time. Before each of the
+// first two cards is turned the player may pull the next bet back or let it
+// ride: the first decision is on bet 1, the second is on bet 2. The $ bet always rides.
 //
 // User's rule: pairs pay only when they are natural (no wild card used);
 // two pair, trips, straights, flushes, full houses, quads, straight flushes
@@ -78,6 +79,8 @@ export interface LirResult {
   live: number;
   /** Net per live bet in chips: pay × bet when it wins, -bet when it loses. */
   perBet: number;
+  /** Net per spot in chips, in table order: bet 1 (pulled first), bet 2 (pulled second), the $ bet (always live). */
+  bets: number[];
   net: number;
 }
 
@@ -119,5 +122,7 @@ function settle(s: LirState): LirResult {
   const pay = lirMultiplier(hand);
   const live = 3 - s.pulled;
   const perBet = pay > 0 ? s.bet * pay : -s.bet;
-  return { hand, pay, pulled: s.pulled, live, perBet, net: live * perBet };
+  // The first decision pulls bet 1 back, the second decision pulls bet 2; the $ bet always rides.
+  const bets = [0, 1, 2].map((i) => (i < s.pulled ? 0 : perBet));
+  return { hand, pay, pulled: s.pulled, live, perBet, bets, net: live * perBet };
 }

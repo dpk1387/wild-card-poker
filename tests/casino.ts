@@ -18,6 +18,8 @@ import {
   deal as tcDeal,
   pairPlusMultiplier,
   readThreeCardBet,
+  sixCardHand,
+  sixCardMultiplier,
   type ThreeCardState,
 } from '../src/engine/threeCard';
 import {
@@ -35,13 +37,16 @@ import {
   deal as msDeal,
   MS_PAY,
   msMultiplier,
+  msThreeCardMultiplier,
   readMsBet,
   type MsState,
 } from '../src/engine/mississippiStud';
 import {
+  acesUpMultiplier,
   act as c4Act,
   c4Eligible,
   c4MaxMult,
+  c4PlayRange,
   deal as c4Deal,
   readCrazy4Bet,
   superMultiplier,
@@ -91,12 +96,13 @@ const hand5 = (t: string) => bestHand(cards(t), 5, 0b11111, false, 3, 2, CASINO_
   ok(!naturalPairOrBetter(wildPair, 3), 'a wild pair does not qualify the dealer');
   ok(!naturalPairOrBetter(high, 3), 'high card does not qualify the dealer');
 
-  const rig = (p: string, d: string, ante = 100, pairPlus = 0): ThreeCardState => ({
+  const rig = (p: string, d: string, ante = 100, pairPlus = 0, sixCard = 0): ThreeCardState => ({
     phase: 'decide',
     player: cards(p),
     dealer: cards(d),
     ante,
     pairPlus,
+    sixCard,
     play: 0,
   });
 
@@ -135,12 +141,42 @@ const hand5 = (t: string) => bestHand(cards(t), 5, 0b11111, false, 3, 2, CASINO_
     const s = tcDeal(rng(5), { ante: 100, pairPlus: 100 });
     ok(s.phase === 'decide' && s.player.length === 3 && s.dealer.length === 3, 'deal gives three cards each');
     ok(tcAct(s, { type: 'fold' }).phase === 'done', 'fold ends the hand');
-    ok(readThreeCardBet('', '', 10000).error !== null, 'empty Ante and Pair Plus is refused');
-    ok(readThreeCardBet('100', '', 10000).ante === 100 && readThreeCardBet('100', '', 10000).pairPlus === 0, 'Pair Plus may be left empty for off');
-    ok(readThreeCardBet('', '100', 10000).ante === 0 && readThreeCardBet('', '100', 10000).pairPlus === 100, 'a Pair Plus bet alone is allowed');
-    ok(readThreeCardBet('100', '9950', 10000).error !== null, 'bets above the bankroll are refused');
-    ok(readThreeCardBet('100', '2501', 100000).error !== null, 'Pair Plus above 2,500 is refused');
-    ok(readThreeCardBet('abc', '100', 10000).error !== null && readThreeCardBet('1e9', '100', 10000).error !== null, 'malformed bets are refused');
+    ok(readThreeCardBet('', '', '', 10000).error !== null, 'three empty bets are refused');
+    ok(readThreeCardBet('100', '', '', 10000).ante === 100 && readThreeCardBet('100', '', '', 10000).pairPlus === 0 && readThreeCardBet('100', '', '', 10000).sixCard === 0, 'both side bets may be left empty for off');
+    ok(readThreeCardBet('', '100', '', 10000).ante === 0 && readThreeCardBet('', '100', '', 10000).pairPlus === 100, 'a Pair Plus bet alone is allowed');
+    ok(readThreeCardBet('', '', '100', 10000).sixCard === 100 && readThreeCardBet('', '', '100', 10000).pairPlus === 0, 'a 6 Card Bonus bet alone is allowed');
+    ok(readThreeCardBet('100', '9950', '', 10000).error !== null, 'bets above the bankroll are refused');
+    ok(readThreeCardBet('100', '9850', '100', 10000).error !== null, 'all three bets above the bankroll are refused');
+    ok(readThreeCardBet('100', '2501', '', 100000).error !== null && readThreeCardBet('100', '', '2501', 100000).error !== null, 'a side bet above 2,500 is refused');
+    ok(readThreeCardBet('abc', '100', '', 10000).error !== null && readThreeCardBet('1e9', '100', '', 10000).error !== null && readThreeCardBet('100', '', 'x', 10000).error !== null, 'malformed bets are refused');
+  }
+  // 6 Card Bonus: the best five of the player's three cards and the dealer's three.
+  {
+    ok(sixCardMultiplier(sixCardHand(cards('9s 9h 9c'), cards('Kd Qd Jd'))) === 3, '6 Card Bonus pays three of a kind 3 to 1');
+    ok(sixCardMultiplier(sixCardHand(cards('As Ks Qs'), cards('Jd Td 9d'))) === 2, '6 Card Bonus pays a straight 2 to 1');
+    ok(sixCardMultiplier(sixCardHand(cards('As Ah 9c'), cards('Kd Qh 7c'))) === 0, '6 Card Bonus pays nothing for a pair');
+    ok(sixCardMultiplier(sixCardHand(cards('Ks Kh 9c'), cards('Qs Qh 7d'))) === 0, '6 Card Bonus pays nothing for two pair');
+  }
+  {
+    // Trips of nines pay the 6 Card Bonus 3 to 1 even when the hand is folded; the Pair Plus bet loses.
+    const s = rig('9s 9h 9c', 'Kd Qd Jd', 100, 50, 50);
+    const out = tcAct(s, { type: 'play' });
+    ok(out.result!.sixCardPay === 3 && out.result!.sixCard === 150, `6 Card Bonus pays 3 to 1 on trips (${out.result!.sixCard})`);
+    ok(out.result!.sixCard === out.result!.sixCardPay * 50 && out.result!.net === out.result!.ante + out.result!.play + out.result!.pairPlus + out.result!.sixCard, '6 Card Bonus is in the net');
+    const folded = tcAct(s, { type: 'fold' });
+    ok(folded.result!.sixCard === 150 && folded.result!.ante === -100 && folded.result!.pairPlus === 100, 'a folded hand still pays the 6 Card Bonus and Pair Plus (trips pay 2 to 1)');
+    ok(folded.result!.net === folded.result!.ante + folded.result!.play + folded.result!.pairPlus + folded.result!.sixCard, 'six-card net identity holds on a fold');
+  }
+  {
+    // A pair does not pay the 6 Card Bonus: the stake is lost.
+    const out = tcAct(rig('As Ah 9c', 'Kd Qh 7c', 100, 0, 50), { type: 'play' });
+    ok(out.result!.sixCardPay === 0 && out.result!.sixCard === -50, '6 Card Bonus loses when the best five are a pair');
+  }
+  {
+    // A 6 Card Bonus bet with no Ante settles at the deal.
+    const s = tcDeal(rng(7), { sixCard: 100 });
+    ok(s.phase === 'done' && s.result!.folded === false && s.result!.ante === 0 && s.result!.play === 0, 'a 6 Card Bonus bet alone settles at the deal');
+    ok(s.result!.sixCard === Math.sign(s.result!.sixCardPay) * (s.result!.sixCardPay > 0 ? 100 * s.result!.sixCardPay : 100), 'side-bet-only settlement pays or loses the 6 Card Bonus');
   }
 }
 
@@ -201,6 +237,20 @@ const hand5 = (t: string) => bestHand(cards(t), 5, 0b11111, false, 3, 2, CASINO_
     s = lirAct(s, { type: 'pull' });
     s = lirAct(s, { type: 'ride' });
     ok(s.result!.live === 2 && s.result!.net === -200, 'high card loses every live bet (two left: -200)');
+    // The first decision pulls bet 1, the second pulls bet 2: the $ bet is the only one left.
+    ok(s.result!.bets.join(',') === '0,-100,-100', `first decision pulls bet 1: ${s.result!.bets.join(',')}`);
+  }
+  {
+    let s = rig('As Kh 9c', '8d 7s');
+    s = lirAct(s, { type: 'pull' });
+    s = lirAct(s, { type: 'pull' });
+    ok(s.result!.bets.join(',') === '0,0,-100', `first and second decisions pull bet 1 then bet 2: ${s.result!.bets.join(',')}`);
+  }
+  {
+    let s = rig('Ks Kh 7c', '9d Jc');
+    s = lirAct(s, { type: 'ride' });
+    s = lirAct(s, { type: 'ride' });
+    ok(s.result!.bets.join(',') === '100,100,100', 'riding both pays all three spots');
   }
   {
     let s = lirAct(lirDeal(rng(9), { bet: 100 }), { type: 'ride' });
@@ -276,8 +326,16 @@ const hand5 = (t: string) => bestHand(cards(t), 5, 0b11111, false, 3, 2, CASINO_
   ok(msMultiplier(hand5('As 7d 9d 8c 7s')) === -1, 'any pair loses with this wild deck');
   ok(msMultiplier(hand5('Ks Kd Kc 5s 9h')) === 2, 'quads pays 2 to 1');
   ok(MS_PAY.at(-1)!.pay === 25, 'royal is the top Mississippi Stud pay');
+  // 3 Card Bonus: two hole cards plus the 3rd street card.
+  ok(msThreeCardMultiplier(evalSmall(cards('Ks Kh 7c'), 3)) === 1, '3 Card Bonus pays a natural pair 1 to 1');
+  ok(msThreeCardMultiplier(evalSmall(cards('Ks 2c 7d'), 3)) === 0, '3 Card Bonus pays nothing for a pair made with a wild');
+  ok(msThreeCardMultiplier(evalSmall(cards('As 7s 3s'), 3)) === 1 && msThreeCardMultiplier(evalSmall(cards('As 7s 3c'), 3)) === 1, '3 Card Bonus pays a flush 1 to 1, wild or natural');
+  ok(msThreeCardMultiplier(evalSmall(cards('As Kh Qd'), 3)) === 1, '3 Card Bonus pays a straight 1 to 1');
+  ok(msThreeCardMultiplier(evalSmall(cards('Ks Kd Kc'), 3)) === 3 && msThreeCardMultiplier(evalSmall(cards('Ks Kd 2c'), 3)) === 3, '3 Card Bonus pays trips 3 to 1, wild or natural');
+  ok(msThreeCardMultiplier(evalSmall(cards('As Ks Qs'), 3)) === 8, '3 Card Bonus pays a straight flush 8 to 1');
+  ok(msThreeCardMultiplier(evalSmall(cards('As Kh 9d'), 3)) === 0, '3 Card Bonus pays nothing for high card');
 
-  const rig = (hole: string, deck: string, ante = 100): MsState => ({ phase: 'third', hole: cards(hole), board: [], deck: cards(deck), ante, bets: [] });
+  const rig = (hole: string, deck: string, ante = 100, bonus = 0): MsState => ({ phase: 'third', hole: cards(hole), board: [], deck: cards(deck), ante, bonus, bets: [] });
   {
     let s = rig('9s 9h', '8d 8c 7s');
     s = msAct(s, { type: 'bet', mult: 1 });
@@ -308,8 +366,30 @@ const hand5 = (t: string) => bestHand(cards(t), 5, 0b11111, false, 3, 2, CASINO_
     let s = msAct(msDeal(rng(21), { ante: 100 }), { type: 'bet', mult: 2 });
     s = msAct(s, { type: 'fold' });
     ok(s.phase === 'done' && s.result!.net === -300, 'deal/act flow folds after a 2x raise (net -300)');
-    ok(readMsBet('100', 10000).ante === 100 && readMsBet('', 10000).error !== null, 'Mississippi Stud bet reader');
-    ok(readMsBet('10001', 100000).error !== null && readMsBet('100', 99).error !== null && readMsBet('-5', 10000).error !== null, 'Mississippi Stud bet reader enforces limits and bankroll');
+    ok(readMsBet('100', '', 10000).ante === 100 && readMsBet('100', '', 10000).bonus === 0 && readMsBet('', '', 10000).error !== null, 'Mississippi Stud bet reader');
+    ok(readMsBet('100', '100', 10000).bonus === 100, 'an optional 3 Card Bonus of 100 is read');
+    ok(readMsBet('10001', '', 100000).error !== null && readMsBet('100', '', 99).error !== null && readMsBet('-5', '', 10000).error !== null, 'Mississippi Stud bet reader enforces limits and bankroll');
+    ok(readMsBet('100', '2501', 100000).error !== null && readMsBet('100', '200', 299).error !== null && readMsBet('100', 'x', 10000).error !== null, 'the 3 Card Bonus is range-checked and counts against the bankroll');
+  }
+  // 3 Card Bonus settles on the 3rd street card; a natural pair of nines pays 1 to 1.
+  {
+    let s = rig('9s 9h', '8d 7d 6d', 100, 100);
+    s = msAct(s, { type: 'bet', mult: 1 });
+    ok(s.bonusSettled?.net === 100 && s.bonusSettled?.pay === 1, '3 Card Bonus pays on the 3rd street card');
+    s = msAct(s, { type: 'fold' });
+    ok(s.result!.bonusNet === 100 && s.result!.bonusPay === 1 && s.result!.bonus === 100, 'a later fold does not undo the paid 3 Card Bonus');
+    ok(s.result!.net === -200 && s.result!.wagered === 200, 'main bets still lose on a fold after the 3rd street');
+  }
+  {
+    // Folding before the 3rd street card forfeits the 3 Card Bonus; the Ante is lost too.
+    const s = msAct(rig('9s 9h', '8d 7d 6d', 100, 100), { type: 'fold' });
+    ok(s.result!.folded && s.result!.bonusNet === -100 && s.result!.bonusHand === undefined && s.result!.net === -100, 'folding before the 3rd street loses the Ante and the 3 Card Bonus');
+  }
+  {
+    // Two aces with an eight: the three cards make nothing that pays.
+    let s = rig('As Kh', '8d 7c 7d', 100, 100);
+    s = msAct(s, { type: 'bet', mult: 1 });
+    ok(s.bonusSettled?.pay === 0 && s.bonusSettled.net === -100, '3 Card Bonus loses when the three cards do not pay');
   }
 }
 
@@ -324,24 +404,36 @@ const hand5 = (t: string) => bestHand(cards(t), 5, 0b11111, false, 3, 2, CASINO_
   ok(superQualifies(h('Ks Kd Kc 5s 9h')) && superMultiplier(h('Ks Kd Kc 5s 9h')) === 1, 'quads qualifies for the Super Bonus and pays 1 to 1');
   ok(superQualifies(h('6s 7s 8s 9s Ts')) && superMultiplier(h('6s 7s 8s 9s Ts')) === 10, 'straight flush pays the Super Bonus 10 to 1');
   ok(!superQualifies(h('Ks Kh 9s 7d 8c')) && superMultiplier(h('Ks Kh 9s 7d 8c')) === 0, 'three of a kind does not qualify for the Super Bonus');
+  // Aces Up (the renamed Queens Up side bet), paid on your five cards alone.
+  ok(acesUpMultiplier(hand5('As Ah Kd Qc Jd')) === 1, 'Aces Up pays a natural pair of aces 1 to 1');
+  ok(acesUpMultiplier(hand5('5s Ad Kd Qh Jc')) === 0, 'Aces Up pays nothing for a pair of aces made with a wild');
+  ok(acesUpMultiplier(hand5('As 3c Kd Qh Jc')) === 0, 'Aces Up pays nothing for ace high');
+  ok(acesUpMultiplier(hand5('9s 9h 8d 8c 7s')) === 2 && acesUpMultiplier(hand5('Ks Kd Kc Qs 9h')) === 2 && acesUpMultiplier(hand5('As Kd Qc Jh Td')) === 2, 'Aces Up pays two pair, trips and straight 2 to 1');
+  ok(acesUpMultiplier(hand5('As Ks Qs 9s 7s')) === 4 && acesUpMultiplier(hand5('Ks Kd Kc Kh 9s')) === 8 && acesUpMultiplier(hand5('As Ks Qs Js Ts')) === 100, 'Aces Up pays flush 4 to 1, quads 8 to 1 and royal 100 to 1');
 
-  const rig = (player: string, dealer: string, ante = 100) => ({
+  const rig = (player: string, dealer: string, ante = 100, side = 0) => ({
     phase: 'decide' as const,
     player: cards(player),
     dealer: cards(dealer),
     ante,
+    side,
     play: 0,
   });
   {
     const s = rig('As Ah 9s 7d 8c', 'Ks Kh 9h 7c 8s');
-    const out = c4Act(s, { type: 'play', mult: 3 });
+    const out = c4Act(s, { type: 'play', amount: 300 });
     ok(out.phase === 'done' && out.play === 300, 'eligible hand may play 3x the ante');
-    ok(out.result!.folded === false && out.result!.net === out.result!.ante + out.result!.play + out.result!.superBonus, 'net is ante + play + Super Bonus');
+    ok(out.result!.folded === false && out.result!.net === out.result!.ante + out.result!.play + out.result!.superBonus + out.result!.side, 'net is ante + play + Super Bonus + Aces Up');
+    ok(c4PlayRange(s.player, 100).min === 100 && c4PlayRange(s.player, 100).max === 300, 'eligible hand may play any amount from 1x to 3x');
+    ok(c4Act(s, { type: 'play', amount: 250 }).play === 250, 'eligible hand may play an in-between amount such as 2.5x');
+    ok(c4Act(s, { type: 'play', amount: 301 }) === s && c4Act(s, { type: 'play', amount: 99 }) === s, 'Play outside 1x..3x is refused');
+    ok(c4Act(s, { type: 'play', amount: 150.5 }) === s && c4Act(s, { type: 'play', amount: Number.NaN }) === s, 'non-whole or malformed Play amounts are refused');
   }
   {
     const s = rig('Ks Kh 9s 7d 8c', 'As Ah 9h 7c 8s', 100);
-    ok(c4Act(s, { type: 'play', mult: 3 }) === s, 'ineligible hand may not play 3x');
-    const out = c4Act(s, { type: 'play', mult: 1 });
+    ok(c4PlayRange(s.player, 100).min === 100 && c4PlayRange(s.player, 100).max === 100, 'ineligible hand may only play 1x');
+    ok(c4Act(s, { type: 'play', amount: 300 }) === s && c4Act(s, { type: 'play', amount: 150 }) === s, 'ineligible hand may not play 3x or anything between');
+    const out = c4Act(s, { type: 'play', amount: 100 });
     ok(out.phase === 'done' && out.play === 100, 'ineligible hand plays exactly 1x');
   }
   {
@@ -350,14 +442,24 @@ const hand5 = (t: string) => bestHand(cards(t), 5, 0b11111, false, 3, 2, CASINO_
     ok(out.result!.folded && out.result!.ante === -100 && out.result!.superBonus === -100 && out.result!.play === 0 && out.result!.net === -200, 'fold loses the ante and the Super Bonus');
   }
   {
+    // Aces Up pays on your five cards alone: natural aces pair pays even when the hand is folded and the dealer wins.
+    const s = rig('As Ah 9s 7d 8c', 'Ks Kh 9h 7c 8s', 100, 100);
+    const out = c4Act(s, { type: 'fold' });
+    ok(out.result!.sidePay === 1 && out.result!.side === 100 && out.result!.net === -100, `Aces Up pays on a folded hand (side ${out.result!.side}, net ${out.result!.net})`);
+    const played = c4Act(s, { type: 'play', amount: 100 });
+    ok(played.result!.side === 100 && played.result!.net === played.result!.ante + played.result!.play + played.result!.superBonus + played.result!.side, 'Aces Up is added to the net on a played hand');
+    const lost = c4Act(rig('Ks Kh 9s 7d 8c', 'As Ah 9h 7c 8s', 100, 100), { type: 'fold' });
+    ok(lost.result!.sidePay === 0 && lost.result!.side === -100 && lost.result!.net === -300, 'Aces Up loses its stake when the five cards do not pay');
+  }
+  {
     // Dealer does not qualify (queen high) and the player wins: ante pushes, play wins.
     const s = rig('Ks Kh 9s 7d 8c', 'Qs 7h 9h 8c Jd');
     const dq = best4of5(cards('Qs 7h 9h 8c Jd')).hand;
     ok(dq.cat === 0, 'rig: dealer is high card');
-    const out = c4Act(s, { type: 'play', mult: 1 });
+    const out = c4Act(s, { type: 'play', amount: 100 });
     ok(out.result!.dealerQualified === false, 'queen high dealer does not qualify');
     ok(out.result!.ante === 0 && out.result!.play === 100, 'non-qualifying dealer: ante pushes, play wins');
-    ok(out.result!.net === out.result!.ante + out.result!.play + out.result!.superBonus, 'net identity holds when the dealer does not qualify');
+    ok(out.result!.net === out.result!.ante + out.result!.play + out.result!.superBonus + out.result!.side, 'net identity holds when the dealer does not qualify');
   }
   {
     // Dealer qualifies with king high or better and wins: ante and play lose.
@@ -365,22 +467,24 @@ const hand5 = (t: string) => bestHand(cards(t), 5, 0b11111, false, 3, 2, CASINO_
     const out = c4Act(s, { type: 'fold' });
     ok(out.result!.folded, 'rig: fold settles');
     // Play case with a qualifying dealer who beats the player.
-    const p = c4Act(rig('9s 9h 7s 8d Jc', 'Ks Kh Qh Jc 9d'), { type: 'play', mult: 1 });
+    const p = c4Act(rig('9s 9h 7s 8d Jc', 'Ks Kh Qh Jc 9d'), { type: 'play', amount: 100 });
     ok(p.result!.dealerQualified === true && p.result!.outcome === 'dealer' && p.result!.ante === -100 && p.result!.play === -100, 'qualifying dealer win takes ante and play');
   }
 
   // Invariants over random deals and every legal action.
   let inv = true;
   for (let k = 0; k < 400; k++) {
-    const base = c4Deal(rng(500 + k), { ante: 100 });
-    const acts = [{ type: 'fold' as const }, { type: 'play' as const, mult: 1 as const }];
-    if (c4MaxMult(base.player) === 3) acts.push({ type: 'play' as const, mult: 3 as const });
+    const base = c4Deal(rng(500 + k), { ante: 100, side: k % 2 === 0 ? 0 : 100 });
+    const acts: { type: 'fold' } | { type: 'play'; amount: number }[] = [{ type: 'fold' }, { type: 'play', amount: 100 }];
+    if (c4MaxMult(base.player) === 3) acts.push({ type: 'play', amount: 300 }, { type: 'play', amount: 175 });
     for (const a of acts) {
       const r = c4Act(base, a).result!;
-      const bad = (why: string) => () => { inv = false; console.log('  crazy4 invariant failed', why, a, r.outcome, r.dealerQualified, r.ante, r.play, r.superBonus, r.net); };
-      if (r.net !== r.ante + r.play + r.superBonus) bad('net')();
-      if (a.type === 'fold' && r.net !== -200) bad('fold')();
-      const stake = 100 * a.mult;
+      const bad = (why: string) => () => { inv = false; console.log('  crazy4 invariant failed', why, a, r.outcome, r.dealerQualified, r.ante, r.play, r.superBonus, r.side, r.net); };
+      if (r.net !== r.ante + r.play + r.superBonus + r.side) bad('net')();
+      const sideNet = base.side === 0 ? 0 : r.sidePay > 0 ? base.side * r.sidePay : -base.side;
+      if (r.side !== sideNet) bad('side')();
+      if (a.type === 'fold' && r.net !== -200 + sideNet) bad('fold')();
+      const stake = a.type === 'play' ? a.amount : 0;
       if (a.type === 'play' && !(r.dealerQualified && r.outcome === 'tie') && Math.abs(r.play) !== stake) bad('play amount')();
       if (a.type === 'play' && !r.dealerQualified && (r.ante !== 0 || r.play !== stake)) bad('no qualify')();
       if (a.type === 'play' && r.dealerQualified && r.outcome !== 'tie' && Math.abs(r.ante) !== 100) bad('ante')();
@@ -389,9 +493,11 @@ const hand5 = (t: string) => bestHand(cards(t), 5, 0b11111, false, 3, 2, CASINO_
       if (a.type === 'play' && r.dealerQualified && r.outcome === 'dealer' && (r.ante !== -100 || r.play !== -stake)) bad('lose')();
     }
   }
-  ok(inv, 'Crazy 4 settlement identities hold over 400 random deals (fold loses 2x ante)');
-  ok(readCrazy4Bet('100', 10000).ante === 100 && readCrazy4Bet('', 10000).error !== null, 'Crazy 4 bet reader');
-  ok(readCrazy4Bet('10001', 100000).error !== null && readCrazy4Bet('100', 199).error !== null && readCrazy4Bet('10', 10000).error !== null, 'Crazy 4 bet reader enforces limits and bankroll (ante + Super Bonus)');
+  ok(inv, 'Crazy 4 settlement identities hold over 400 random deals (fold loses 2x ante; Aces Up paid on your five cards alone)');
+  ok(readCrazy4Bet('100', '', 10000).ante === 100 && readCrazy4Bet('100', '', 10000).side === 0 && readCrazy4Bet('', '', 10000).error !== null, 'Crazy 4 bet reader');
+  ok(readCrazy4Bet('100', '100', 10000).side === 100 && readCrazy4Bet('100', '50', 10000).error !== null, 'an optional Aces Up bet of 100 is read and 50 is below the minimum');
+  ok(readCrazy4Bet('10001', '', 100000).error !== null && readCrazy4Bet('100', '', 199).error !== null && readCrazy4Bet('10', '', 10000).error !== null, 'Crazy 4 bet reader enforces limits and bankroll (ante + Super Bonus)');
+  ok(readCrazy4Bet('100', '2501', 100000).error !== null && readCrazy4Bet('100', '100', 299).error !== null && readCrazy4Bet('100', 'abc', 10000).error !== null, 'Aces Up is range-checked and counts against the bankroll');
 }
 
 console.log(fails === 0 ? 'all casino checks passed' : `${fails} casino check(s) failed`);
