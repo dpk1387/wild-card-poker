@@ -19,7 +19,7 @@ export default function CasinoScreen({ onUth }: { onUth: () => void }) {
           <span className="min-w-0">
             <span className="block text-sm font-semibold text-slate-100">Wild Card Ultimate Texas Hold’em</span>
             <span className="mt-1 block text-[11px] leading-snug text-slate-400">
-              Ante, Blind and an optional Quads side bet. The dealer must open with three of a kind; the Blind pays only from quads up; the Quads side bet pays on quads, straight flush and royal. Bankroll 10,000, table limits 100–10,000 (Quads bet up to 2,500).
+              Ante, Blind and an optional Quads side bet. The dealer must qualify with three of a kind; the Blind pays only from quads up; the Quads side bet pays on quads, straight flush and royal. Bankroll 10,000, table limits 100–10,000 (Quads bet up to 2,500).
             </span>
             <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-emerald-300">
               Play <ChevronRight size={14} className="transition group-hover:translate-x-0.5" />

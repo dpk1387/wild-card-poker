@@ -12,6 +12,7 @@ import {
   UTH_QUADS_MAX,
   UTH_QUADS_PAY,
   UTH_RULES,
+  readUthBet,
   type UthAction,
   type UthPayRow,
   type UthResult,
@@ -28,12 +29,11 @@ const BACK_SIZE: Record<CardSize, string> = {
   lg: 'h-[4.75rem] w-[3.4rem] rounded-lg',
 };
 
-const ANTE_CHOICES = [100, 500, 1000, 2500, 5000, 10_000];
-const QUADS_CHOICES = [0, 100, 500, 1000, 2500];
 const BOARD_CAPTIONS = ['Flop', 'Flop', 'Flop', 'Turn', 'River'];
 
 const money = (n: number) => Math.abs(n).toLocaleString('en-US');
 const signed = (n: number) => (n > 0 ? `+${money(n)}` : n < 0 ? `-${money(n)}` : '0');
+
 
 function CardBack() {
   return (
@@ -110,13 +110,11 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
   const [st, setSt] = useState<UthState | null>(null);
   const [bankroll, setBankroll] = useBankroll();
   const [hands, setHands] = useState(0);
-  const [anteWant, setAnteWant] = useState(100);
-  const [quadsWant, setQuadsWant] = useState(0);
+  const [anteText, setAnteText] = useState(String(UTH_MIN_BET));
+  const [quadsText, setQuadsText] = useState('');
 
-  // The side bet only has to fit next to the ante; the ante then has to fit with 2x posted (ante + blind).
-  const quads = QUADS_CHOICES.includes(quadsWant) && 2 * anteWant + quadsWant <= bankroll ? quadsWant : 0;
-  const ante = ANTE_CHOICES.includes(anteWant) && 2 * anteWant + quads <= bankroll ? anteWant : 0;
-  const canDeal = bankroll >= 2 * UTH_MIN_BET && ante >= UTH_MIN_BET;
+  const { ante, quads, error: betError } = readUthBet(anteText, quadsText, bankroll);
+  const canDeal = betError === null;
 
   const start = () => {
     if (!canDeal) return;
@@ -164,11 +162,23 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
 
   const done = st?.phase === 'done';
   const r: UthResult | undefined = st?.result;
+
+  // Indices into dealer + board of the five cards that make the dealer's hand.
+  const dealerUsed = useMemo(() => {
+    if (!done || !r || !st) return null;
+    const src = [...st.dealer, ...st.board];
+    const used = new Set<number>();
+    for (const c of r.dealerHand.printed) {
+      const i = src.indexOf(c);
+      if (i >= 0) used.add(i);
+    }
+    return used;
+  }, [done, r, st]);
   const plays = st ? legalPlays(st) : [];
 
   const status = !st
     ? canDeal
-      ? 'Choose the ante and the Quads side bet, then press Deal.'
+      ? 'Enter the ante and, if you want it, the Quads side bet, then press Deal.'
       : 'The bankroll is below the 100 table minimum. Rebuy to keep playing.'
     : !done
       ? st.phase === 'preflop'
@@ -180,12 +190,12 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
           ? 'You folded. The dealer takes the ante and the blind.'
           : r!.outcome === 'player'
             ? r!.dealerQualified
-              ? 'You win. The dealer opened, so the ante and blind are in play.'
-              : 'You win the Play bet. The dealer did not open, so the ante and blind push.'
+              ? 'You win. The dealer qualified, so the ante and blind are in play.'
+              : 'You win the Play bet. The dealer did not qualify, so the ante and blind push.'
             : r!.outcome === 'dealer'
               ? r!.dealerQualified
-                ? 'The dealer wins the main bets, and opened, so ante, blind and play all lose.'
-                : 'The dealer has the better hand but did not open: only the Play bet loses.'
+                ? 'The dealer wins the main bets, and qualified, so ante, blind and play all lose.'
+                : 'The dealer has the better hand but did not qualify: only the Play bet loses.'
               : 'A chop. Every main bet pushes.') +
         (r!.quads > 0 ? ' Your Quads bet paid on your seven cards.' : '');
 
@@ -217,48 +227,53 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
         </div>
       </div>
 
-      {/* Bet setup: only between hands */}
+      {/* Bet setup: only between hands; the ante and Quads bet are typed in */}
       {(!st || done) && (
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-4 py-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Ante</span>
-            {ANTE_CHOICES.map((a) => {
-              const fits = 2 * a + quads <= bankroll;
-              return (
-                <button
-                  key={a}
-                  disabled={!fits}
-                  onClick={() => setAnteWant(a)}
-                  className={cx(
-                    'tnum rounded-full border px-3 py-1 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-30',
-                    a === ante ? 'border-amber-400/80 bg-amber-500/20 text-amber-100' : 'border-[#363c45] bg-[#15181d] text-slate-300 hover:bg-[#22272f]',
-                  )}
-                >
-                  {money(a)}
-                </button>
-              );
-            })}
-            <span className="ml-1 text-[11px] text-slate-500">Blind matches the ante.</span>
+        <div className="rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-4 py-3">
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Ante</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={UTH_MIN_BET}
+                max={UTH_MAX_BET}
+                step={100}
+                value={anteText}
+                onChange={(e) => setAnteText(e.target.value)}
+                className={cx(
+                  'tnum w-32 rounded-md border bg-[#15181d] px-2 py-1 text-sm text-slate-100 focus:outline-none',
+                  betError ? 'border-rose-500/60' : 'border-[#363c45] focus:border-emerald-600',
+                )}
+              />
+            </label>
+            <div className="flex flex-col gap-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Blind</span>
+              <span className="tnum py-1 text-sm text-slate-300">{betError ? '—' : money(ante)}</span>
+              <span className="text-[10px] text-slate-500">matches the ante</span>
+            </div>
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Quads bet</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={UTH_QUADS_MAX}
+                step={100}
+                placeholder="Off"
+                value={quadsText}
+                onChange={(e) => setQuadsText(e.target.value)}
+                className={cx(
+                  'tnum w-32 rounded-md border bg-[#15181d] px-2 py-1 text-sm text-slate-100 focus:outline-none',
+                  betError ? 'border-rose-500/60' : 'border-[#363c45] focus:border-emerald-600',
+                )}
+              />
+            </label>
+            <span className="pb-1 text-[11px] text-slate-500">
+              Ante {money(UTH_MIN_BET)}&ndash;{money(UTH_MAX_BET)}; Quads bet up to {money(UTH_QUADS_MAX)}, or leave it empty.
+            </span>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Quads bet</span>
-            {QUADS_CHOICES.map((q) => {
-              const fits = 2 * ante + q <= bankroll;
-              return (
-                <button
-                  key={q}
-                  disabled={!fits}
-                  onClick={() => setQuadsWant(q)}
-                  className={cx(
-                    'tnum rounded-full border px-3 py-1 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-30',
-                    q === quads ? 'border-amber-400/80 bg-amber-500/20 text-amber-100' : 'border-[#363c45] bg-[#15181d] text-slate-300 hover:bg-[#22272f]',
-                  )}
-                >
-                  {q === 0 ? 'Off' : money(q)}
-                </button>
-              );
-            })}
-          </div>
+          {betError && <p className="mt-2 text-[11px] text-rose-300">{betError}</p>}
         </div>
       )}
 
@@ -271,7 +286,9 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
             <div className="flex gap-1.5">
               {st ? (
                 done ? (
-                  st.dealer.map((c, i) => <CardFace key={i} card={c} size="md" />)
+                  st.dealer.map((c, i) => (
+                    <CardFace key={i} card={c} size="md" selected={!!dealerUsed?.has(i)} dim={!!dealerUsed && !dealerUsed.has(i)} />
+                  ))
                 ) : (
                   <>
                     <CardBack />
@@ -290,7 +307,7 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
               {done && r && (
                 <div className="mt-0.5 flex flex-wrap items-center justify-center gap-2">
                   <span className={cx('text-xs font-semibold', r.outcome === 'dealer' ? 'text-rose-200' : 'text-slate-100')}>{handName(r.dealerHand)}</span>
-                  <Tag tone={r.dealerQualified ? 'amber' : 'slate'}>{r.dealerQualified ? 'Opens' : 'Does not open'}</Tag>
+                  <span className="text-[10px] text-emerald-100/50">best five highlighted</span>
                 </div>
               )}
             </div>
@@ -300,7 +317,11 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
           <div className="flex flex-wrap items-start justify-center gap-x-1.5 gap-y-2 sm:gap-x-2.5">
             {Array.from({ length: 5 }, (_, i) => (
               <div key={i} className="flex flex-col items-center gap-1">
-                {st && i < st.board.length ? <CardFace card={st.board[i]} size="md" /> : <Slot />}
+                {st && i < st.board.length ? (
+                  <CardFace card={st.board[i]} size="md" selected={!!dealerUsed?.has(2 + i)} dim={!!dealerUsed && !dealerUsed.has(2 + i)} />
+                ) : (
+                  <Slot />
+                )}
                 <span className="text-[9px] font-semibold uppercase tracking-wider text-emerald-100/45">{BOARD_CAPTIONS[i]}</span>
               </div>
             ))}
@@ -456,7 +477,7 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
             <li>• Pre-flop: check (C) or Play 3x / 4x the ante to run out the whole board.</li>
             <li>• After the flop, if you checked: Play 2x the ante or check (C) again.</li>
             <li>• After the river, if you checked twice: Play 1x the ante or fold (F).</li>
-            <li>• The dealer opens with three of a kind or better. A pair does not open: then ante and blind push and only the Play bet is decided.</li>
+            <li>• The dealer must qualify with three of a kind or better. A pair does not qualify: then ante and blind push and only the Play bet is decided. Once the hand is over, the dealer&rsquo;s best five cards are highlighted.</li>
             <li>• Both sides play their best five of seven under the rulebook: wild 2s and 3s, bug 4s, 5s copying a rank, at most three wilds and two bugs, and the quads cap.</li>
             <li>• A winning Blind pays only from four of a kind up. The Quads bet pays on your seven cards whether you win, lose or fold; a chop is not a win, so another hand loses it.</li>
           </ul>
@@ -465,7 +486,7 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
           <h2 className="text-sm font-semibold tracking-wide text-slate-100">Bankroll</h2>
           <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
             You start with {money(BANKROLL_START)} chips. Ante {money(UTH_MIN_BET)}&ndash;{money(UTH_MAX_BET)}, the blind matches the ante, and Play is a
-            multiple of the ante. The Quads bet is {money(UTH_MIN_BET)}&ndash;{money(UTH_QUADS_MAX)} or off. If the bankroll drops below the{' '}
+            multiple of the ante. Type any Quads bet from 0 to {money(UTH_QUADS_MAX)}, or leave it empty for off. If the bankroll drops below the{' '}
             {money(UTH_MIN_BET)} table minimum, Rebuy adds {money(REBUY_AMOUNT)} chips. The bankroll is kept in this browser only.
           </p>
         </section>

@@ -10,7 +10,7 @@ import { DEFAULT_RULES, GameRules } from './rules';
 
 export const UTH_RULES: GameRules = DEFAULT_RULES;
 
-/** The dealer opens with three of a kind or better (a pair is almost automatic in the wild deck). */
+/** The dealer must qualify with three of a kind or better (a pair is almost automatic in the wild deck). */
 export const UTH_QUALIFY_CAT = TRIPS;
 
 export interface UthPayRow {
@@ -34,10 +34,29 @@ export const UTH_QUADS_PAY: UthPayRow[] = [
 
 export const payFor = (cat: number, table: UthPayRow[]): number => table.find((r) => r.cat === cat)?.pay ?? 0;
 
-/** Table limits in chips. The ante may be 100 to 10,000; the Quads side bet 100 to 2,500. */
+/** Table limits in chips. The ante may be 100 to 10,000; the Quads side bet is 0 (off) to 2,500. */
 export const UTH_MIN_BET = 100;
 export const UTH_MAX_BET = 10_000;
 export const UTH_QUADS_MAX = 2_500;
+
+export interface UthBet {
+  ante: number;
+  quads: number;
+  error: string | null;
+}
+
+/** Reads the typed ante and Quads-bet fields; an empty Quads field means the side bet is off. */
+export function readUthBet(anteText: string, quadsText: string, bankroll: number): UthBet {
+  const money = (n: number) => n.toLocaleString('en-US');
+  const ante = anteText.trim() === '' ? NaN : Number(anteText);
+  const quads = quadsText.trim() === '' ? 0 : Number(quadsText);
+  if (!Number.isInteger(ante) || ante < UTH_MIN_BET || ante > UTH_MAX_BET)
+    return { ante: 0, quads: 0, error: `Ante must be a whole number from ${money(UTH_MIN_BET)} to ${money(UTH_MAX_BET)}.` };
+  if (!Number.isInteger(quads) || quads < 0 || quads > UTH_QUADS_MAX)
+    return { ante: 0, quads: 0, error: `Quads bet must be a whole number from 0 to ${money(UTH_QUADS_MAX)}.` };
+  if (2 * ante + quads > bankroll) return { ante: 0, quads: 0, error: 'Ante, blind and Quads bet come to more than your bankroll.' };
+  return { ante, quads, error: null };
+}
 
 export type UthPhase = 'preflop' | 'flop' | 'river' | 'done';
 export type UthOutcome = 'player' | 'dealer' | 'tie';
@@ -162,7 +181,7 @@ function settle(s: UthState, folded: boolean): UthResult {
         blind = -s.blind;
       }
     }
-    // Dealer does not open: Ante and Blind push, and the Play bet still follows the hands.
+    // Dealer does not qualify: Ante and Blind push, and the Play bet still follows the hands.
     if (outcome === 'player') play = s.play;
     else if (outcome === 'dealer') play = -s.play;
   }

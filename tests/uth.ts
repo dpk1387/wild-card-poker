@@ -6,6 +6,7 @@ import {
   deal,
   legalPlays,
   payFor,
+  readUthBet,
   UTH_BLIND_PAY,
   UTH_MAX_BET,
   UTH_MIN_BET,
@@ -214,6 +215,38 @@ ok(payFor(TRIPS, UTH_QUADS_PAY) === 0 && payFor(HIGH, UTH_QUADS_PAY) === 0, 'Qua
   const d = deal(rng(11), { ante: 100 });
   ok(d.ante === 100 && d.blind === 100 && d.quads === 0, 'min ante 100 with no side bet');
   ok(UTH_MIN_BET === 100 && UTH_MAX_BET === 10_000 && UTH_QUADS_MAX === 2_500, 'table limits exported');
+}
+
+// ------------------------------------------------------- typed bets ---
+
+{
+  const good = readUthBet('250', '150', 10_000);
+  ok(good.error === null && good.ante === 250 && good.quads === 150, 'typed ante 250 and Quads bet 150 are accepted');
+  const off = readUthBet('100', '', 200);
+  ok(off.error === null && off.ante === 100 && off.quads === 0, 'an empty Quads field means the side bet is off');
+  const spaced = readUthBet(' 500 ', ' 100 ', 1_100);
+  ok(spaced.error === null && spaced.ante === 500 && spaced.quads === 100, 'typed amounts may carry spaces');
+  const exact = readUthBet('500', '0', 1_000);
+  ok(exact.error === null && exact.ante === 500, 'an ante that uses the whole bankroll is allowed');
+
+  const bad = (anteText: string, quadsText: string, bankroll: number, label: string) => {
+    const b = readUthBet(anteText, quadsText, bankroll);
+    ok(b.ante === 0 && b.quads === 0 && typeof b.error === 'string' && b.error.length > 0, label);
+  };
+  bad('', '', 10_000, 'an empty ante is refused');
+  bad('50', '', 10_000, 'an ante under the 100 minimum is refused');
+  bad('10001', '', 20_000, 'an ante over the 10,000 maximum is refused');
+  bad('250.5', '', 10_000, 'a fraction ante is refused');
+  bad('-250', '', 10_000, 'a negative ante is refused');
+  bad('abc', '', 10_000, 'a non-numeric ante is refused');
+  bad('1e9', '', 1e9, 'a huge ante is refused');
+  bad('100', '-50', 10_000, 'a negative Quads bet is refused');
+  bad('100', '2501', 10_000, 'a Quads bet over the 2,500 maximum is refused');
+  bad('100', '12.5', 10_000, 'a fraction Quads bet is refused');
+  bad('100', 'abc', 10_000, 'a non-numeric Quads bet is refused');
+  bad('500', '0', 999, 'an ante and blind above the bankroll are refused');
+  bad('500', '100', 1_000, 'ante, blind and Quads bet above the bankroll are refused');
+  bad('100', '', 50, 'any ante with too small a bankroll is refused');
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall uth checks passed');
