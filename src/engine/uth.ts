@@ -25,14 +25,19 @@ export const UTH_BLIND_PAY: UthPayRow[] = [
   { cat: QUADS, pay: 2 },
 ];
 
-/** Trips side bet: quads 10 to 1, straight flush 40 to 1, royal 150 to 1. */
-export const UTH_TRIPS_PAY: UthPayRow[] = [
+/** Quads side bet: quads 10 to 1, straight flush 40 to 1, royal 150 to 1. */
+export const UTH_QUADS_PAY: UthPayRow[] = [
   { cat: ROYAL, pay: 150 },
   { cat: STRAIGHT_FLUSH, pay: 40 },
   { cat: QUADS, pay: 10 },
 ];
 
 export const payFor = (cat: number, table: UthPayRow[]): number => table.find((r) => r.cat === cat)?.pay ?? 0;
+
+/** Table limits in chips. The ante may be 100 to 10,000; the Quads side bet 100 to 2,500. */
+export const UTH_MIN_BET = 100;
+export const UTH_MAX_BET = 10_000;
+export const UTH_QUADS_MAX = 2_500;
 
 export type UthPhase = 'preflop' | 'flop' | 'river' | 'done';
 export type UthOutcome = 'player' | 'dealer' | 'tie';
@@ -47,11 +52,11 @@ export interface UthResult {
   ante: number;
   blind: number;
   play: number;
-  trips: number;
+  quads: number;
   net: number;
   /** Multipliers the paytables awarded (0 when they did not pay). */
   blindPay: number;
-  tripsPay: number;
+  quadsPay: number;
 }
 
 export interface UthState {
@@ -64,8 +69,8 @@ export interface UthState {
   board: Card[];
   ante: number;
   blind: number;
-  /** Trips side bet; 0 when not taken. */
-  trips: number;
+  /** Quads side bet; 0 when not taken. */
+  quads: number;
   /** The Play wager; 0 until the player bets. */
   play: number;
   result?: UthResult;
@@ -73,7 +78,7 @@ export interface UthState {
 
 export type UthAction = { type: 'check' } | { type: 'play'; mult: number } | { type: 'fold' };
 
-export function deal(rand: () => number, opts: { trips?: boolean; ante?: number } = {}): UthState {
+export function deal(rand: () => number, opts: { ante?: number; quads?: number } = {}): UthState {
   const cards = shuffle([...FULL_DECK], rand);
   const ante = opts.ante ?? 1;
   return {
@@ -84,7 +89,7 @@ export function deal(rand: () => number, opts: { trips?: boolean; ante?: number 
     board: [],
     ante,
     blind: ante,
-    trips: opts.trips ? ante : 0,
+    quads: opts.quads ?? 0,
     play: 0,
   };
 }
@@ -137,7 +142,7 @@ function settle(s: UthState, folded: boolean): UthResult {
   const outcome: UthOutcome = cmp > 0 ? 'player' : cmp < 0 ? 'dealer' : 'tie';
   const dealerQualified = catRank(dealerHand.cat) >= catRank(UTH_QUALIFY_CAT);
   const blindPay = payFor(playerHand.cat, UTH_BLIND_PAY);
-  const tripsPay = payFor(playerHand.cat, UTH_TRIPS_PAY);
+  const quadsPay = payFor(playerHand.cat, UTH_QUADS_PAY);
 
   let ante = 0;
   let blind = 0;
@@ -162,7 +167,7 @@ function settle(s: UthState, folded: boolean): UthResult {
     else if (outcome === 'dealer') play = -s.play;
   }
 
-  const trips = s.trips === 0 ? 0 : tripsPay > 0 ? s.trips * tripsPay : -s.trips;
+  const quads = s.quads === 0 ? 0 : quadsPay > 0 ? s.quads * quadsPay : -s.quads;
 
   return {
     folded,
@@ -173,9 +178,9 @@ function settle(s: UthState, folded: boolean): UthResult {
     ante,
     blind,
     play,
-    trips,
-    net: ante + blind + play + trips,
+    quads,
+    net: ante + blind + play + quads,
     blindPay: !folded && dealerQualified && outcome === 'player' ? blindPay : 0,
-    tripsPay,
+    quadsPay,
   };
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { bestHand, CATEGORY_LABELS, type HandView } from '../engine/evaluate';
 import { handName, wildNotes } from '../engine/naming';
@@ -7,14 +7,19 @@ import {
   deal,
   legalPlays,
   UTH_BLIND_PAY,
+  UTH_MAX_BET,
+  UTH_MIN_BET,
+  UTH_QUADS_MAX,
+  UTH_QUADS_PAY,
   UTH_RULES,
-  UTH_TRIPS_PAY,
   type UthAction,
+  type UthPayRow,
   type UthResult,
   type UthState,
 } from '../engine/uth';
+import { BANKROLL_START, REBUY_AMOUNT, useBankroll } from '../bankroll';
 import { CardFace, type CardSize } from '../components/CardView';
-import { Btn, cx, Panel, Segmented, Stat, Tag } from '../components/ui';
+import { Btn, cx, Stat, Tag } from '../components/ui';
 
 const BACK_SIZE: Record<CardSize, string> = {
   xs: 'h-8 w-6 rounded-[3px]',
@@ -23,69 +28,133 @@ const BACK_SIZE: Record<CardSize, string> = {
   lg: 'h-[4.75rem] w-[3.4rem] rounded-lg',
 };
 
-function CardBack({ size = 'md' }: { size?: CardSize }) {
+const ANTE_CHOICES = [100, 500, 1000, 2500, 5000, 10_000];
+const QUADS_CHOICES = [0, 100, 500, 1000, 2500];
+const BOARD_CAPTIONS = ['Flop', 'Flop', 'Flop', 'Turn', 'River'];
+
+const money = (n: number) => Math.abs(n).toLocaleString('en-US');
+const signed = (n: number) => (n > 0 ? `+${money(n)}` : n < 0 ? `-${money(n)}` : '0');
+
+function CardBack() {
   return (
     <div
       title="Dealer hole card"
-      className={cx('shrink-0 border border-[#3b424c] bg-[repeating-linear-gradient(45deg,#2a2f37_0_4px,#22272f_4px_8px)]', BACK_SIZE[size])}
+      className={cx(
+        'shrink-0 border border-[#3b424c] bg-[repeating-linear-gradient(45deg,#2a2f37_0_4px,#22272f_4px_8px)] shadow-md',
+        BACK_SIZE.md,
+      )}
     />
   );
 }
 
-function HoleSlot() {
-  return <div className={cx('shrink-0 border border-dashed border-[#3b424c] bg-[#15181d]', BACK_SIZE.md)} />;
+function Slot() {
+  return <div className={cx('shrink-0 border border-dashed border-white/20 bg-black/20', BACK_SIZE.md)} />;
 }
 
-function HandCards({ view, size = 'md' }: { view: HandView; size?: CardSize }) {
+function HandCards({ view }: { view: HandView }) {
   return (
     <div className="flex gap-1">
       {view.final.map((c, k) => (
-        <CardFace key={k} card={c} size={size} wild={view.wildFlags[k]} printed={view.wildFlags[k] ? view.printed[k] : undefined} />
+        <CardFace key={k} card={c} size="sm" wild={view.wildFlags[k]} printed={view.wildFlags[k] ? view.printed[k] : undefined} />
       ))}
     </div>
   );
 }
 
-const units = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `${n}` : '0');
-
-function PayTable({ title, hint, table, floor }: { title: string; hint: string; table: typeof UTH_BLIND_PAY; floor: string }) {
+/** A compact paytable that sits beside its betting circle. */
+function MiniPay({ title, table, floor, floorOutcome }: { title: string; table: UthPayRow[]; floor: string; floorOutcome: string }) {
   return (
-    <div>
-      <div className="text-xs font-semibold text-slate-200">{title}</div>
-      <p className="mt-0.5 text-[11px] leading-snug text-slate-500">{hint}</p>
-      <div className="mt-2 space-y-1">
+    <div className="min-w-0 rounded-xl border border-amber-400/25 bg-black/30 px-3 py-2 text-[11px]">
+      <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-200/80">{title}</div>
+      <div className="mt-1 space-y-0.5">
         {table.map((r) => (
-          <div key={r.cat} className="flex items-center justify-between rounded-md bg-[#15181d] px-2 py-1 text-xs">
+          <div key={r.cat} className="flex items-center justify-between gap-3">
             <span className="text-slate-300">{CATEGORY_LABELS[r.cat]}</span>
             <span className="tnum font-semibold text-emerald-300">{r.pay} to 1</span>
           </div>
         ))}
-        <div className="flex items-center justify-between rounded-md bg-[#15181d] px-2 py-1 text-xs">
-          <span className="text-slate-400">{floor}</span>
-          <span className="tnum text-slate-400">loses</span>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-slate-500">{floor}</span>
+          <span className="tnum text-slate-500">{floorOutcome}</span>
         </div>
       </div>
     </div>
   );
 }
 
+/** A betting circle on the felt: the stake inside, and once settled the result beneath. */
+function BetCircle({ label, stake, result }: { label: string; stake: number; result?: number }) {
+  const live = stake > 0;
+  return (
+    <div className="flex w-24 flex-col items-center">
+      <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-200/70">{label}</span>
+      <div
+        className={cx(
+          'mt-1 flex h-16 w-16 items-center justify-center rounded-full border-2 text-[13px] font-bold shadow-[inset_0_2px_8px_rgba(0,0,0,0.6)]',
+          live ? 'border-amber-400/80 bg-[#10231a] text-amber-100' : 'border-white/15 bg-black/25 text-slate-500',
+        )}
+      >
+        <span className="tnum">{live ? money(stake) : '—'}</span>
+      </div>
+      {result !== undefined && stake > 0 && (
+        <span className={cx('tnum mt-1 text-[11px] font-semibold', result > 0 ? 'text-emerald-300' : result < 0 ? 'text-rose-300' : 'text-amber-300')}>
+          {result === 0 ? 'push' : signed(result)}
+        </span>
+      )}
+      {result === undefined && stake === 0 && <span className="mt-1 text-[10px] text-slate-600">off</span>}
+    </div>
+  );
+}
+
 export default function UthScreen({ onBack }: { onBack: () => void }) {
   const [st, setSt] = useState<UthState | null>(null);
-  const [trips, setTrips] = useState(true);
-  const [session, setSession] = useState({ hands: 0, net: 0, wins: 0, best: 0 });
+  const [bankroll, setBankroll] = useBankroll();
+  const [hands, setHands] = useState(0);
+  const [anteWant, setAnteWant] = useState(100);
+  const [quadsWant, setQuadsWant] = useState(0);
 
-  const start = () => setSt(deal(Math.random, { trips }));
+  // The side bet only has to fit next to the ante; the ante then has to fit with 2x posted (ante + blind).
+  const quads = QUADS_CHOICES.includes(quadsWant) && 2 * anteWant + quadsWant <= bankroll ? quadsWant : 0;
+  const ante = ANTE_CHOICES.includes(anteWant) && 2 * anteWant + quads <= bankroll ? anteWant : 0;
+  const canDeal = bankroll >= 2 * UTH_MIN_BET && ante >= UTH_MIN_BET;
+
+  const start = () => {
+    if (!canDeal) return;
+    setBankroll((b) => b - (2 * ante + quads));
+    setSt(deal(Math.random, { ante, quads }));
+    setHands((h) => h + 1);
+  };
 
   const apply = (a: UthAction) => {
     if (!st || st.phase === 'done') return;
     const next = act(st, a);
     if (next === st) return;
+    if (a.type === 'play' && next.phase === 'done') {
+      const play = st.ante * a.mult;
+      if (play > bankroll) return;
+      setBankroll((b) => b - play);
+    }
     setSt(next);
     if (next.phase === 'done' && next.result) {
-      const r = next.result;
-      setSession((s) => ({ hands: s.hands + 1, net: s.net + r.net, wins: s.wins + (r.net > 0 ? 1 : 0), best: Math.max(s.best, r.net) }));
+      // Everything staked comes back with its winnings: stakes + net.
+      const back = 2 * next.ante + next.quads + next.play + next.result.net;
+      setBankroll((b) => b + back);
     }
   };
+
+  // Keyboard: C checks, F folds. Ignored while a hand cannot take that action.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || !st || st.phase === 'done') return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'c' && st.phase !== 'river') apply({ type: 'check' });
+      else if (k === 'f' && st.phase === 'river') apply({ type: 'fold' });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   // Your best hand once the flop is out; bestHand needs at least five cards.
   const live = useMemo(
@@ -96,10 +165,11 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
   const done = st?.phase === 'done';
   const r: UthResult | undefined = st?.result;
   const plays = st ? legalPlays(st) : [];
-  const bet = st ? st.ante : 1;
 
   const status = !st
-    ? 'Press Deal to start a hand.'
+    ? canDeal
+      ? 'Choose the ante and the Quads side bet, then press Deal.'
+      : 'The bankroll is below the 100 table minimum. Rebuy to keep playing.'
     : !done
       ? st.phase === 'preflop'
         ? 'Pre-flop: check, or play 3x or 4x to see the whole board at once.'
@@ -117,7 +187,7 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
                 ? 'The dealer wins the main bets, and opened, so ante, blind and play all lose.'
                 : 'The dealer has the better hand but did not open: only the Play bet loses.'
               : 'A chop. Every main bet pushes.') +
-        (r!.trips > 0 ? ' Your Trips bet paid on your seven cards.' : '');
+        (r!.quads > 0 ? ' Your Quads bet paid on your seven cards.' : '');
 
   return (
     <div className="space-y-4">
@@ -129,212 +199,276 @@ export default function UthScreen({ onBack }: { onBack: () => void }) {
           <div>
             <h1 className="text-lg font-semibold leading-tight">Wild Card Ultimate Texas Hold&rsquo;em</h1>
             <p className="text-xs text-slate-500">
-              The house game: fixed paytables and the rulebook&rsquo;s standing wild rules. One unit ante, one unit blind.
+              Fixed paytables and the rulebook&rsquo;s standing wild rules. Table limits {money(UTH_MIN_BET)}&ndash;{money(UTH_MAX_BET)} on the ante; Quads side
+              bet up to {money(UTH_QUADS_MAX)}.
             </p>
           </div>
         </div>
-        <Segmented
-          value={trips ? 'on' : 'off'}
-          onChange={(v) => setTrips(v === 'on')}
-          options={[
-            { value: 'on', label: 'Trips bet on', title: 'One extra unit on the Trips side bet (applies to the next deal)' },
-            { value: 'off', label: 'No Trips bet', title: 'Skip the Trips side bet on the next deal' },
-          ]}
-        />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="space-y-4">
-          <Panel>
-            <div className="space-y-3">
-              {/* Dealer */}
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="w-14 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Dealer</div>
-                <div className="flex gap-1">
-                  {st ? (
-                    done ? (
-                      st.dealer.map((c, i) => <CardFace key={i} card={c} size="md" />)
-                    ) : (
-                      <>
-                        <CardBack />
-                        <CardBack />
-                      </>
-                    )
-                  ) : (
-                    <>
-                      <HoleSlot />
-                      <HoleSlot />
-                    </>
-                  )}
-                </div>
-                {done && r && (
-                  <div>
-                    <div className={cx('text-xs font-semibold', r.outcome === 'dealer' ? 'text-rose-200' : 'text-slate-300')}>{handName(r.dealerHand)}</div>
-                    <div className="mt-0.5 flex items-center gap-1.5">
-                      <Tag tone={r.dealerQualified ? 'amber' : 'slate'}>{r.dealerQualified ? 'Opens' : 'Does not open'}</Tag>
-                      <span className="text-[10px] text-slate-500">{r.dealerHand.wilds === 0 ? 'natural' : `${r.dealerHand.wilds} wild`}</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Board */}
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="w-14 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Board</div>
-                <div className="flex gap-1">
-                  {Array.from({ length: 5 }, (_, i) =>
-                    st && i < st.board.length ? <CardFace key={i} card={st.board[i]} size="md" /> : <HoleSlot key={i} />,
-                  )}
-                </div>
-                {!st || !done ? (
-                  <span className="text-[11px] text-slate-500">
-                    {st ? `${st.board.length} of 5 dealt` : 'Press Deal to start'}
-                  </span>
-                ) : null}
-              </div>
-
-              {/* Player */}
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="w-14 text-[11px] font-semibold uppercase tracking-wider text-slate-500">You</div>
-                <div className="flex gap-1">
-                  {st ? (
-                    st.player.map((c, i) => <CardFace key={i} card={c} size="md" />)
-                  ) : (
-                    <>
-                      <HoleSlot />
-                      <HoleSlot />
-                    </>
-                  )}
-                </div>
-                {live && (
-                  <div>
-                    <div className="text-xs font-semibold text-emerald-200">{handName(live)}</div>
-                    <div className="text-[10px] text-slate-500">
-                      {live.wilds === 0 ? 'natural' : `${live.wilds} wild${live.wilds === 1 ? '' : 's'}`} &middot; best five of the cards shown
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="h-px bg-[#2a2f37]" />
-              <p className="text-xs text-slate-400">{status}</p>
-
-              {/* Actions */}
-              <div className="flex flex-wrap items-center gap-2">
-                {!st || done ? (
-                  <Btn variant="primary" onClick={start}>
-                    <ChevronRight size={16} /> {st ? 'Deal next hand' : 'Deal'}
-                  </Btn>
-                ) : (
-                  <>
-                    {plays.map((m) => (
-                      <Btn key={m} variant={m === plays[0] || plays.length === 1 ? 'primary' : 'subtle'} onClick={() => apply({ type: 'play', mult: m })}>
-                        Play {m}x ({m * bet})
-                      </Btn>
-                    ))}
-                    {st.phase !== 'river' && (
-                      <Btn variant="subtle" onClick={() => apply({ type: 'check' })} title={st.phase === 'preflop' ? 'See the flop, then decide again' : 'See the turn and river, then decide again'}>
-                        Check
-                      </Btn>
-                    )}
-                    {st.phase === 'river' && (
-                      <Btn variant="danger" onClick={() => apply({ type: 'fold' })} title="Give up the ante and blind; the Trips bet, if any, still stands">
-                        Fold
-                      </Btn>
-                    )}
-                  </>
-                )}
-              </div>
-            </div>
-          </Panel>
-
-          {done && r && (
-            <Panel title="Result" right={<Tag tone={r.net > 0 ? 'emerald' : r.net < 0 ? 'rose' : 'amber'}>{units(r.net)} units</Tag>}>
-              <div className="space-y-3">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Your hand</div>
-                    <div className="mt-1 text-sm font-semibold text-slate-100">{handName(r.playerHand)}</div>
-                    <div className="mt-1">
-                      <HandCards view={r.playerHand} size="sm" />
-                    </div>
-                    {wildNotes(r.playerHand).length > 0 && (
-                      <div className="mt-1 space-y-0.5 text-[10px] leading-tight text-amber-300/80">
-                        {wildNotes(r.playerHand).map((n) => (
-                          <div key={n.slot}>• {n.text}</div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Dealer&rsquo;s hand</div>
-                    <div className="mt-1 text-sm font-semibold text-slate-100">{handName(r.dealerHand)}</div>
-                    <div className="mt-1">
-                      <HandCards view={r.dealerHand} size="sm" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <Stat label="Ante" value={units(r.ante)} tone={r.ante > 0 ? 'win' : r.ante < 0 ? 'lose' : 'tie'} />
-                  <Stat
-                    label="Blind"
-                    value={units(r.blind)}
-                    tone={r.blind > 0 ? 'win' : r.blind < 0 ? 'lose' : 'tie'}
-                    sub={r.blindPay > 0 ? `${r.blindPay} to 1` : r.blind === 0 ? 'push' : undefined}
-                  />
-                  <Stat label="Play" value={r.play === 0 ? '—' : units(r.play)} tone={r.play > 0 ? 'win' : r.play < 0 ? 'lose' : 'tie'} sub={r.folded ? 'not bet' : undefined} />
-                  <Stat
-                    label="Trips"
-                    value={r.trips === 0 ? 'off' : units(r.trips)}
-                    tone={r.trips > 0 ? 'win' : r.trips < 0 ? 'lose' : 'tie'}
-                    sub={r.tripsPay > 0 ? `${r.tripsPay} to 1` : undefined}
-                  />
-                </div>
-              </div>
-            </Panel>
+        <div className="flex items-center gap-2">
+          <div className="rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-3.5 py-1.5 text-right">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Bankroll</div>
+            <div className="tnum text-lg font-semibold leading-tight text-emerald-300">{money(bankroll)}</div>
+          </div>
+          {bankroll < 2 * UTH_MIN_BET && (
+            <Btn variant="primary" onClick={() => setBankroll((b) => b + REBUY_AMOUNT)} title={`Add ${money(REBUY_AMOUNT)} to the bankroll`}>
+              Rebuy +{money(REBUY_AMOUNT)}
+            </Btn>
           )}
         </div>
+      </div>
 
-        <div className="space-y-4">
-          <Panel title="Session">
-            <div className="grid grid-cols-2 gap-2">
-              <Stat label="Hands" value={session.hands} />
-              <Stat label="Net" value={units(session.net)} tone={session.net > 0 ? 'win' : session.net < 0 ? 'lose' : 'tie'} />
-              <Stat label="Winning hands" value={session.wins} />
-              <Stat label="Best hand" value={units(session.best)} />
-            </div>
-          </Panel>
-
-          <Panel title="Paytables" hint="Fixed by the house; the wild rules below decide which hand you have.">
-            <div className="space-y-4">
-              <PayTable
-                title="Blind"
-                hint="A winning Blind pays only from four of a kind up; any other win pushes it."
-                table={UTH_BLIND_PAY}
-                floor="Any other win"
-              />
-              <PayTable
-                title="Trips side bet"
-                hint="Pays on your seven cards whether you win, lose or fold. A chop is not a win, so any other hand loses."
-                table={UTH_TRIPS_PAY}
-                floor="Anything else"
-              />
-            </div>
-          </Panel>
-
-          <Panel title="How it plays">
-            <ul className="space-y-1.5 text-[11px] leading-relaxed text-slate-400">
-              <li>• Post one unit on Ante and one on Blind, and optionally one on Trips.</li>
-              <li>• Pre-flop: check, or Play 3x or 4x the ante to run out the whole board.</li>
-              <li>• After the flop, if you checked: Play 2x the ante or check again.</li>
-              <li>• After the river, if you checked twice: Play 1x the ante or fold.</li>
-              <li>• The dealer opens with three of a kind or better. A pair does not open: then Ante and Blind push and only the Play bet is decided.</li>
-              <li>• Both sides play their best five of seven under the rulebook: wild 2s and 3s, bug 4s, 5s copying a rank, at most three wilds and two bugs, and the quads cap.</li>
-              <li>• On a tie every bet pushes except Trips, which loses.</li>
-            </ul>
-          </Panel>
+      {/* Bet setup: only between hands */}
+      {(!st || done) && (
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-4 py-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Ante</span>
+            {ANTE_CHOICES.map((a) => {
+              const fits = 2 * a + quads <= bankroll;
+              return (
+                <button
+                  key={a}
+                  disabled={!fits}
+                  onClick={() => setAnteWant(a)}
+                  className={cx(
+                    'tnum rounded-full border px-3 py-1 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-30',
+                    a === ante ? 'border-amber-400/80 bg-amber-500/20 text-amber-100' : 'border-[#363c45] bg-[#15181d] text-slate-300 hover:bg-[#22272f]',
+                  )}
+                >
+                  {money(a)}
+                </button>
+              );
+            })}
+            <span className="ml-1 text-[11px] text-slate-500">Blind matches the ante.</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Quads bet</span>
+            {QUADS_CHOICES.map((q) => {
+              const fits = 2 * ante + q <= bankroll;
+              return (
+                <button
+                  key={q}
+                  disabled={!fits}
+                  onClick={() => setQuadsWant(q)}
+                  className={cx(
+                    'tnum rounded-full border px-3 py-1 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-30',
+                    q === quads ? 'border-amber-400/80 bg-amber-500/20 text-amber-100' : 'border-[#363c45] bg-[#15181d] text-slate-300 hover:bg-[#22272f]',
+                  )}
+                >
+                  {q === 0 ? 'Off' : money(q)}
+                </button>
+              );
+            })}
+          </div>
         </div>
+      )}
+
+      {/* The felt */}
+      <div className="relative overflow-hidden rounded-[2.5rem] border-[6px] border-[#4a2f18] bg-[radial-gradient(ellipse_at_center,#1d6b45_0%,#14523a_55%,#0c3827_100%)] px-4 py-6 shadow-[inset_0_0_70px_rgba(0,0,0,0.5)]">
+        <div className="pointer-events-none absolute inset-3 rounded-[2rem] border border-emerald-100/10" />
+        <div className="relative mx-auto flex max-w-2xl flex-col items-center gap-4">
+          {/* Dealer */}
+          <div className="flex flex-col items-center gap-1.5">
+            <div className="flex gap-1.5">
+              {st ? (
+                done ? (
+                  st.dealer.map((c, i) => <CardFace key={i} card={c} size="md" />)
+                ) : (
+                  <>
+                    <CardBack />
+                    <CardBack />
+                  </>
+                )
+              ) : (
+                <>
+                  <Slot />
+                  <Slot />
+                </>
+              )}
+            </div>
+            <div className="text-center">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-100/60">Dealer</div>
+              {done && r && (
+                <div className="mt-0.5 flex flex-wrap items-center justify-center gap-2">
+                  <span className={cx('text-xs font-semibold', r.outcome === 'dealer' ? 'text-rose-200' : 'text-slate-100')}>{handName(r.dealerHand)}</span>
+                  <Tag tone={r.dealerQualified ? 'amber' : 'slate'}>{r.dealerQualified ? 'Opens' : 'Does not open'}</Tag>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Board: flop, turn, river */}
+          <div className="flex flex-wrap items-start justify-center gap-x-1.5 gap-y-2 sm:gap-x-2.5">
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="flex flex-col items-center gap-1">
+                {st && i < st.board.length ? <CardFace card={st.board[i]} size="md" /> : <Slot />}
+                <span className="text-[9px] font-semibold uppercase tracking-wider text-emerald-100/45">{BOARD_CAPTIONS[i]}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Player */}
+          <div className="flex flex-col items-center gap-1.5">
+            <div className="flex gap-1.5">
+              {st ? st.player.map((c, i) => <CardFace key={i} card={c} size="md" />) : (
+                <>
+                  <Slot />
+                  <Slot />
+                </>
+              )}
+            </div>
+            <div className="text-center">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-100/60">You</div>
+              {live && (
+                <div className="mt-0.5">
+                  <span className="text-xs font-semibold text-emerald-200">{handName(live)}</span>
+                  <span className="ml-2 text-[10px] text-emerald-100/50">
+                    {live.wilds === 0 ? 'natural' : `${live.wilds} wild`} &middot; best five of the cards shown
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Betting circles and their paytables */}
+          <div className="mt-1 grid w-full max-w-xl grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3">
+            <div className="justify-self-center">
+              <BetCircle label="Quads" stake={st?.quads ?? 0} result={done && r ? r.quads : undefined} />
+            </div>
+            <MiniPay title="Quads side bet pays" table={UTH_QUADS_PAY} floor="Anything else" floorOutcome="loses" />
+
+            <div className="justify-self-center">
+              <BetCircle label="Ante" stake={st?.ante ?? 0} result={done && r ? r.ante : undefined} />
+            </div>
+            <div className="justify-self-start">
+              <BetCircle label="Blind" stake={st?.blind ?? 0} result={done && r ? r.blind : undefined} />
+            </div>
+
+            <div className="justify-self-center">
+              <BetCircle label="Play" stake={st?.play ?? 0} result={done && r ? (r.folded ? undefined : r.play) : undefined} />
+            </div>
+            <MiniPay title="Blind pays (winning hand)" table={UTH_BLIND_PAY} floor="Any other win" floorOutcome="pushes" />
+          </div>
+        </div>
+      </div>
+
+      {/* Status and actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-4 py-3">
+        <p className="text-xs text-slate-300">{status}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          {!st || done ? (
+            <Btn variant="primary" onClick={start} disabled={!canDeal}>
+              <ChevronRight size={16} /> {st ? 'Deal next hand' : 'Deal'}
+            </Btn>
+          ) : (
+            <>
+              {plays.map((m) => {
+                const stake = st.ante * m;
+                return (
+                  <Btn
+                    key={m}
+                    variant={plays.length === 1 || m === plays[0] ? 'primary' : 'subtle'}
+                    disabled={stake > bankroll}
+                    onClick={() => apply({ type: 'play', mult: m })}
+                    title={stake > bankroll ? 'Not enough bankroll for this Play bet' : undefined}
+                  >
+                    Play {m}x ({money(stake)})
+                  </Btn>
+                );
+              })}
+              {st.phase !== 'river' && (
+                <Btn
+                  variant="subtle"
+                  onClick={() => apply({ type: 'check' })}
+                  title={st.phase === 'preflop' ? 'See the flop, then decide again (C)' : 'See the turn and river, then decide again (C)'}
+                >
+                  Check (C)
+                </Btn>
+              )}
+              {st.phase === 'river' && (
+                <Btn variant="danger" onClick={() => apply({ type: 'fold' })} title="Give up the ante and blind; the Quads bet, if any, still stands (F)">
+                  Fold (F)
+                </Btn>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {done && r && (
+        <div className="rounded-xl border border-[#2a2f37] bg-[#1a1e24]">
+          <header className="flex items-start justify-between gap-3 border-b border-[#2a2f37] px-4 py-3">
+            <div>
+              <h2 className="text-sm font-semibold tracking-wide text-slate-100">Result</h2>
+              <p className="mt-0.5 text-xs text-slate-500">Hand {hands} this session.</p>
+            </div>
+            <Tag tone={r.net > 0 ? 'emerald' : r.net < 0 ? 'rose' : 'amber'}>{signed(r.net)} chips</Tag>
+          </header>
+          <div className="space-y-3 p-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Your hand</div>
+                <div className="mt-1 text-sm font-semibold text-slate-100">{handName(r.playerHand)}</div>
+                <div className="mt-1">
+                  <HandCards view={r.playerHand} />
+                </div>
+                {wildNotes(r.playerHand).length > 0 && (
+                  <div className="mt-1 space-y-0.5 text-[10px] leading-tight text-amber-300/80">
+                    {wildNotes(r.playerHand).map((n) => (
+                      <div key={n.slot}>• {n.text}</div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Dealer&rsquo;s hand</div>
+                <div className="mt-1 text-sm font-semibold text-slate-100">{handName(r.dealerHand)}</div>
+                <div className="mt-1">
+                  <HandCards view={r.dealerHand} />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Stat label="Ante" value={signed(r.ante)} tone={r.ante > 0 ? 'win' : r.ante < 0 ? 'lose' : 'tie'} />
+              <Stat
+                label="Blind"
+                value={signed(r.blind)}
+                tone={r.blind > 0 ? 'win' : r.blind < 0 ? 'lose' : 'tie'}
+                sub={r.blindPay > 0 ? `${r.blindPay} to 1` : r.blind === 0 ? 'push' : undefined}
+              />
+              <Stat label="Play" value={r.folded ? '—' : signed(r.play)} tone={r.play > 0 ? 'win' : r.play < 0 ? 'lose' : 'tie'} sub={r.folded ? 'not bet' : undefined} />
+              <Stat
+                label="Quads"
+                value={(st?.quads ?? 0) === 0 ? 'off' : signed(r.quads)}
+                tone={r.quads > 0 ? 'win' : r.quads < 0 ? 'lose' : 'tie'}
+                sub={r.quadsPay > 0 ? `${r.quadsPay} to 1` : undefined}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="rounded-xl border border-[#2a2f37] bg-[#1a1e24] p-4">
+          <h2 className="text-sm font-semibold tracking-wide text-slate-100">How it plays</h2>
+          <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-400">
+            <li>• Post the ante, a matching blind and optionally the Quads side bet (up to {money(UTH_QUADS_MAX)}).</li>
+            <li>• Pre-flop: check (C) or Play 3x / 4x the ante to run out the whole board.</li>
+            <li>• After the flop, if you checked: Play 2x the ante or check (C) again.</li>
+            <li>• After the river, if you checked twice: Play 1x the ante or fold (F).</li>
+            <li>• The dealer opens with three of a kind or better. A pair does not open: then ante and blind push and only the Play bet is decided.</li>
+            <li>• Both sides play their best five of seven under the rulebook: wild 2s and 3s, bug 4s, 5s copying a rank, at most three wilds and two bugs, and the quads cap.</li>
+            <li>• A winning Blind pays only from four of a kind up. The Quads bet pays on your seven cards whether you win, lose or fold; a chop is not a win, so another hand loses it.</li>
+          </ul>
+        </section>
+        <section className="rounded-xl border border-[#2a2f37] bg-[#1a1e24] p-4">
+          <h2 className="text-sm font-semibold tracking-wide text-slate-100">Bankroll</h2>
+          <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+            You start with {money(BANKROLL_START)} chips. Ante {money(UTH_MIN_BET)}&ndash;{money(UTH_MAX_BET)}, the blind matches the ante, and Play is a
+            multiple of the ante. The Quads bet is {money(UTH_MIN_BET)}&ndash;{money(UTH_QUADS_MAX)} or off. If the bankroll drops below the{' '}
+            {money(UTH_MIN_BET)} table minimum, Rebuy adds {money(REBUY_AMOUNT)} chips. The bankroll is kept in this browser only.
+          </p>
+        </section>
       </div>
     </div>
   );

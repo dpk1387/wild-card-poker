@@ -7,7 +7,10 @@ import {
   legalPlays,
   payFor,
   UTH_BLIND_PAY,
-  UTH_TRIPS_PAY,
+  UTH_MAX_BET,
+  UTH_MIN_BET,
+  UTH_QUADS_MAX,
+  UTH_QUADS_PAY,
   type UthState,
 } from '../src/engine/uth';
 
@@ -36,7 +39,7 @@ const base = (p: string, d: string, extra: Partial<UthState>): UthState => ({
   board: [],
   ante: 1,
   blind: 1,
-  trips: 0,
+  quads: 0,
   play: 0,
   ...extra,
 });
@@ -57,16 +60,16 @@ const preflop = (p: string, d: string, board: string, extra: Partial<UthState> =
 // ------------------------------------------------------------ deal & flow ---
 
 {
-  const s = deal(rng(7), { trips: true });
+  const s = deal(rng(7), { quads: 100 });
   const seen = [...s.player, ...s.dealer, ...s.deck];
   ok(s.phase === 'preflop' && s.board.length === 0, 'a hand starts preflop with no board');
   ok(s.player.length === 2 && s.dealer.length === 2, 'two hole cards each');
   ok(s.deck.length === 48, '48 cards left in the deck after the hole cards');
   ok(new Set(seen).size === 52, 'no card is dealt twice');
-  ok(s.ante === 1 && s.blind === 1 && s.trips === 1 && s.play === 0, 'ante, blind and trips posted, nothing played');
+  ok(s.ante === 1 && s.blind === 1 && s.quads === 100 && s.play === 0, 'ante, blind and the quads side bet posted, nothing played');
 
-  const noTrips = deal(rng(7));
-  ok(noTrips.trips === 0, 'the trips bet is optional');
+  const noQuads = deal(rng(7));
+  ok(noQuads.quads === 0, 'the quads bet is optional');
 
   ok(JSON.stringify(legalPlays(s)) === '[3,4]', 'preflop: play 3x or 4x, or check');
   ok(act(s, { type: 'fold' }).phase === 'preflop', 'cannot fold preflop');
@@ -101,51 +104,51 @@ ok(payFor(QUADS, UTH_BLIND_PAY) === 2, 'Blind pays 2 to 1 on quads');
 ok(payFor(9, UTH_BLIND_PAY) === 10, 'Blind pays 10 to 1 on a straight flush');
 ok(payFor(10, UTH_BLIND_PAY) === 40, 'Blind pays 40 to 1 on a royal flush');
 ok(payFor(TRIPS, UTH_BLIND_PAY) === 0 && payFor(PAIR, UTH_BLIND_PAY) === 0, 'Blind pushes below quads');
-ok(payFor(QUADS, UTH_TRIPS_PAY) === 10, 'Trips pays 10 to 1 on quads');
-ok(payFor(9, UTH_TRIPS_PAY) === 40, 'Trips pays 40 to 1 on a straight flush');
-ok(payFor(10, UTH_TRIPS_PAY) === 150, 'Trips pays 150 to 1 on a royal flush');
-ok(payFor(TRIPS, UTH_TRIPS_PAY) === 0 && payFor(HIGH, UTH_TRIPS_PAY) === 0, 'Trips loses below quads');
+ok(payFor(QUADS, UTH_QUADS_PAY) === 10, 'Quads pays 10 to 1 on quads');
+ok(payFor(9, UTH_QUADS_PAY) === 40, 'Quads pays 40 to 1 on a straight flush');
+ok(payFor(10, UTH_QUADS_PAY) === 150, 'Quads pays 150 to 1 on a royal flush');
+ok(payFor(TRIPS, UTH_QUADS_PAY) === 0 && payFor(HIGH, UTH_QUADS_PAY) === 0, 'Quads loses below quads');
 
 // ------------------------------------------------------------ settlement ---
 
 {
-  // Player makes quads with one wild (a 2 standing for the third king), dealer makes trips.
-  const s = act(onRiver('Qs 2h', 'As Js', 'Kc Kd Kh 7c 9d', { trips: 1 }), { type: 'play', mult: 1 });
+  // Player makes quads with one wild (a 2 standing for the third king), dealer makes quads.
+  const s = act(onRiver('Qs 2h', 'As Js', 'Kc Kd Kh 7c 9d', { quads: 1 }), { type: 'play', mult: 1 });
   const r = s.result!;
   ok(r.playerHand.cat === QUADS && r.playerHand.wilds === 1, 'the wild 2 completes quads (quads cap allows one wild)');
-  ok(r.dealerHand.cat === TRIPS && r.dealerQualified, 'the dealer opens with trips');
-  ok(r.outcome === 'player', 'quads beat trips');
+  ok(r.dealerHand.cat === TRIPS && r.dealerQualified, 'the dealer opens with quads');
+  ok(r.outcome === 'player', 'quads beat quads');
   ok(r.ante === 1 && r.blind === 2 && r.play === 1, 'winning hand: ante 1:1, Blind pays 2:1 on quads, Play 1:1');
   ok(r.blindPay === 2, 'Blind paytable recorded as 2 to 1');
-  ok(r.trips === 10 && r.tripsPay === 10, 'Trips side bet pays 10:1 on quads even on a winning hand');
+  ok(r.quads === 10 && r.quadsPay === 10, 'Quads side bet pays 10:1 on quads even on a winning hand');
   ok(r.net === 14, 'net for the hand is 14 units');
 }
 
 {
-  // Player wins with natural trips: the Blind only pushes below quads.
-  const s = act(onFlop('Ks Kh', 'Js Jh', 'Kc 7d 9c 6d Jd', { trips: 1 }), { type: 'play', mult: 2 });
+  // Player wins with natural quads: the Blind only pushes below quads.
+  const s = act(onFlop('Ks Kh', 'Js Jh', 'Kc 7d 9c 6d Jd', { quads: 1 }), { type: 'play', mult: 2 });
   const r = s.result!;
-  ok(r.playerHand.cat === TRIPS && r.dealerHand.cat === TRIPS && r.dealerQualified && r.outcome === 'player', 'natural trips K beat natural trips J, both qualifying');
+  ok(r.playerHand.cat === TRIPS && r.dealerHand.cat === TRIPS && r.dealerQualified && r.outcome === 'player', 'natural quads K beat natural quads J, both qualifying');
   ok(r.ante === 1 && r.blind === 0 && r.play === 2, 'ante 1:1, Blind pushes below quads, Play pays 2x');
   ok(r.blindPay === 0, 'no Blind paytable award below quads');
-  ok(r.trips === -1, 'Trips side bet loses below quads');
-  ok(r.net === 2, 'net is ante + Play minus the Trips stake');
+  ok(r.quads === -1, 'Quads side bet loses below quads');
+  ok(r.net === 2, 'net is ante + Play minus the Quads stake');
 }
 
 {
   // Dealer wins after opening.
-  const s = act(onRiver('Js Jh', 'Ks Kh', 'Kc 7d 9c 6d Jd', { trips: 1 }), { type: 'play', mult: 1 });
+  const s = act(onRiver('Js Jh', 'Ks Kh', 'Kc 7d 9c 6d Jd', { quads: 1 }), { type: 'play', mult: 1 });
   const r = s.result!;
   ok(r.outcome === 'dealer' && r.dealerQualified, 'dealer wins and qualifies');
-  ok(r.ante === -1 && r.blind === -1 && r.play === -1 && r.trips === -1 && r.net === -4, 'losing hand loses ante, blind, play and trips');
+  ok(r.ante === -1 && r.blind === -1 && r.play === -1 && r.quads === -1 && r.net === -4, 'losing hand loses ante, blind, play and quads');
 }
 
 {
   // The rulebook ranks natural hands first: a wild-assisted hand loses to a natural hand of the same category.
-  const s = act(onRiver('Ks 2h', 'Js Jh', 'Kc 7d 9c 6d Jd', { trips: 1 }), { type: 'play', mult: 1 });
+  const s = act(onRiver('Ks 2h', 'Js Jh', 'Kc 7d 9c 6d Jd', { quads: 1 }), { type: 'play', mult: 1 });
   const r = s.result!;
-  ok(r.playerHand.cat === TRIPS && r.playerHand.wilds === 1 && r.dealerHand.cat === TRIPS && r.dealerHand.wilds === 0, 'both make trips; the player needed the wild 2');
-  ok(r.outcome === 'dealer' && r.ante === -1 && r.blind === -1 && r.play === -1, 'natural trips J beat wild-assisted trips K');
+  ok(r.playerHand.cat === TRIPS && r.playerHand.wilds === 1 && r.dealerHand.cat === TRIPS && r.dealerHand.wilds === 0, 'both make quads; the player needed the wild 2');
+  ok(r.outcome === 'dealer' && r.ante === -1 && r.blind === -1 && r.play === -1, 'natural quads J beat wild-assisted quads K');
 }
 
 {
@@ -169,20 +172,48 @@ ok(payFor(TRIPS, UTH_TRIPS_PAY) === 0 && payFor(HIGH, UTH_TRIPS_PAY) === 0, 'Tri
 }
 
 {
-  // Tie: every bet pushes except the Trips side bet, which follows the player's hand.
-  const s = act(onRiver('As 6h', 'Ah 6c', 'Kc Kd 7s 9h Jc', { trips: 1 }), { type: 'play', mult: 1 });
+  // Tie: every bet pushes except the Quads side bet, which follows the player's hand.
+  const s = act(onRiver('As 6h', 'Ah 6c', 'Kc Kd 7s 9h Jc', { quads: 1 }), { type: 'play', mult: 1 });
   const r = s.result!;
   ok(r.outcome === 'tie', 'identical hands chop');
   ok(r.ante === 0 && r.blind === 0 && r.play === 0, 'a chop pushes ante, blind and play');
-  ok(r.trips === -1 && r.net === -1, 'the Trips side bet still loses on a pair');
+  ok(r.quads === -1 && r.net === -1, 'the Quads side bet still loses on a pair');
 }
 
 {
-  // Folding after two checks: the Trips bet still stands on the player's seven cards.
-  const r = act(onRiver('Qs 2h', 'As Js', 'Kc Kd Kh 7c 9d', { trips: 1 }), { type: 'fold' }).result!;
+  // Folding after two checks: the Quads bet still stands on the player's seven cards.
+  const r = act(onRiver('Qs 2h', 'As Js', 'Kc Kd Kh 7c 9d', { quads: 1 }), { type: 'fold' }).result!;
   ok(r.folded && r.ante === -1 && r.blind === -1 && r.play === 0, 'fold loses the ante and blind');
-  ok(r.playerHand.cat === QUADS && r.trips === 10 && r.net === 8, 'the Trips bet pays on the folded hand');
+  ok(r.playerHand.cat === QUADS && r.quads === 10 && r.net === 8, 'the Quads bet pays on the folded hand');
   ok(r.blindPay === 0, 'a folded hand never collects the Blind');
+}
+
+// ------------------------------------------------------- table stakes ---
+
+{
+  // Chips: ante 500 (blind 500), quads side bet 200. Winning quads pays 10 to 1 on the side bet.
+  const s = act(onFlop('Qs 2h', 'As Js', 'Kc Kd Kh 7c 9d', { ante: 500, blind: 500, quads: 200 }), { type: 'play', mult: 2 });
+  const r = s.result!;
+  ok(s.play === 1000, 'Play 2x the 500 ante is 1,000');
+  ok(r.ante === 500 && r.blind === 1000 && r.play === 1000, 'ante 1:1, Blind 2:1 and Play 1:1 are paid in chips');
+  ok(r.quads === 2000 && r.quadsPay === 10, 'the 200 Quads side bet pays 2,000 on quads');
+  ok(r.net === 4500, 'net for the hand is 4,500 chips');
+}
+
+{
+  // A 1,000 ante that loses with a 500 quads bet and no quads hand.
+  const r = act(onRiver('Qs 6h', 'As Js', 'Kc Kd 3h 7c 9d', { ante: 1000, blind: 1000, quads: 500 }), { type: 'fold' }).result!;
+  ok(r.ante === -1000 && r.blind === -1000 && r.play === 0 && r.quads === -500, 'fold loses ante, blind and the side bet in chips');
+  ok(r.net === -2500, 'net for the hand is -2,500 chips');
+}
+
+{
+  // Limits: deal takes the ante and side bet as given; no side bet when quads is omitted.
+  const s = deal(rng(11), { ante: 10_000, quads: 2_500 });
+  ok(s.ante === 10_000 && s.blind === 10_000 && s.quads === 2_500 && s.play === 0, 'max ante 10,000 (blind matches) and max quads 2,500');
+  const d = deal(rng(11), { ante: 100 });
+  ok(d.ante === 100 && d.blind === 100 && d.quads === 0, 'min ante 100 with no side bet');
+  ok(UTH_MIN_BET === 100 && UTH_MAX_BET === 10_000 && UTH_QUADS_MAX === 2_500, 'table limits exported');
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall uth checks passed');

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ArrowLeft, Settings } from 'lucide-react';
 import HomeScreen from './screens/HomeScreen';
 import TableScreen from './screens/TableScreen';
 import HandLabScreen from './screens/HandLabScreen';
@@ -12,8 +13,8 @@ import CasinoScreen from './screens/CasinoScreen';
 import UthScreen from './screens/UthScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import { CardFace } from './components/CardView';
+import { Btn, cx } from './components/ui';
 import { makeCard } from './engine/cards';
-import { cx } from './components/ui';
 import { useSettings } from './settings';
 import type { GameRules } from './engine/rules';
 import type { FiveMode, FourMode, ThreeMode, TwoMode } from './engine/rules';
@@ -21,20 +22,20 @@ import type { FiveMode, FourMode, ThreeMode, TwoMode } from './engine/rules';
 // The suit each wild rank is drawn with in the key: 2s 3h 4d 5c.
 const KEY_SUIT: Record<number, number> = { 2: 3, 3: 2, 4: 1, 5: 0, 6: 3 };
 
-// `nav: false` routes are reached from the home tiles, not the top bar.
+// The home page is the only navigation: every other page is reached from it and has a way back.
 const ROUTES = [
-  { id: 'home', label: 'Home', nav: true },
-  { id: 'table', label: 'Table', nav: true },
-  { id: 'lab', label: 'Hand lab', nav: true },
-  { id: 'showdown', label: 'Showdown', nav: true },
-  { id: 'odds', label: 'Odds', nav: true },
-  { id: 'charts', label: 'Charts', nav: true },
-  { id: 'equity', label: 'Equity', nav: true },
-  { id: 'matchup', label: 'Heads-up', nav: true },
-  { id: 'rules', label: 'Rules', nav: true },
-  { id: 'casino', label: 'Casino', nav: true },
-  { id: 'uth', label: 'Ultimate Texas Hold’em', nav: false },
-  { id: 'settings', label: 'Settings', nav: false },
+  { id: 'home', label: 'Home' },
+  { id: 'table', label: 'Table' },
+  { id: 'lab', label: 'Hand lab' },
+  { id: 'showdown', label: 'Showdown' },
+  { id: 'odds', label: 'Odds' },
+  { id: 'charts', label: 'Charts' },
+  { id: 'equity', label: 'Equity' },
+  { id: 'matchup', label: 'Heads-up' },
+  { id: 'rules', label: 'Rules' },
+  { id: 'casino', label: 'Casino' },
+  { id: 'uth', label: 'Ultimate Texas Hold’em' },
+  { id: 'settings', label: 'Settings' },
 ] as const;
 
 function routeFromHash(): string | null {
@@ -95,8 +96,8 @@ export default function App() {
   const label = ROUTES.find((r) => r.id === tab)?.label ?? 'Home';
 
   useEffect(() => {
-    document.title = `Wild Card Poker — ${label}`;
-  }, [label]);
+    document.title = tab === 'home' ? 'Wild Card Poker' : `${label} — Wild Card Poker`;
+  }, [tab, label]);
 
   const screen = (() => {
     switch (tab) {
@@ -117,11 +118,11 @@ export default function App() {
       case 'rules':
         return <RulesScreen />;
       case 'casino':
-        return <CasinoScreen onHome={() => go('home')} onUth={() => go('uth')} />;
+        return <CasinoScreen onUth={() => go('uth')} />;
       case 'uth':
         return <UthScreen onBack={() => go('casino')} />;
       case 'settings':
-        return <SettingsScreen onHome={() => go('home')} />;
+        return <SettingsScreen />;
       default:
         return <HomeScreen go={go} />;
     }
@@ -130,62 +131,50 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#121417] text-white">
       <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
-        <header className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2.5">
+        {/* A slim masthead on the inner pages; the home page carries its own hero instead. */}
+        {tab !== 'home' && (
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <button onClick={() => go('home')} title="Back to the home page" className="flex items-center gap-2.5 text-left focus:outline-none">
               <div className="flex -space-x-2">
                 <CardFace card={makeCard(14, 3)} size="sm" wild={false} />
                 <CardFace card={makeCard(2, 0)} size="sm" wild printed={makeCard(2, 0)} />
                 <CardFace card={makeCard(5, 2)} size="sm" wild printed={makeCard(5, 2)} />
               </div>
               <div>
-                <h1 className="text-xl font-semibold leading-tight">Wild Card Poker</h1>
-                <p className="text-xs text-slate-500">Hold&rsquo;em with wild 2s, 3s, 4s and 5s</p>
+                <div className="text-xl font-semibold leading-tight transition hover:text-emerald-300">Wild Card Poker</div>
+                <div className="text-xs text-slate-500">Hold&rsquo;em with wild 2s, 3s, 4s and 5s</div>
               </div>
+            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowWild((v) => !v)}
+                className="rounded-lg px-2.5 py-1.5 text-[11px] text-slate-500 transition hover:bg-[#1a1e24] hover:text-slate-300"
+              >
+                {showWild ? 'Hide wild card key' : 'Wild card key'}
+              </button>
+              <button
+                onClick={() => go('settings')}
+                title="Display and house-rule settings"
+                className={cx(
+                  'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] transition hover:bg-[#1a1e24] hover:text-slate-300',
+                  tab === 'settings' ? 'bg-[#2a2f37] text-slate-200' : 'text-slate-500',
+                )}
+              >
+                <Settings size={13} /> Settings
+              </button>
             </div>
-          </div>
-          <div className="flex items-center gap-2 text-[11px] text-slate-500">
-            <span className="rounded-full border border-[#2a2f37] bg-[#1a1e24] px-2.5 py-1">2–9 players</span>
-            <span className="rounded-full border border-[#2a2f37] bg-[#1a1e24] px-2.5 py-1">max 3 wilds</span>
-            <span className="rounded-full border border-[#2a2f37] bg-[#1a1e24] px-2.5 py-1">max 2 bugs</span>
-            <span className="hidden rounded-full border border-[#2a2f37] bg-[#1a1e24] px-2.5 py-1 sm:inline">rules v1.0</span>
-          </div>
-        </header>
+          </header>
+        )}
 
-        <nav className="flex flex-wrap items-center gap-1 rounded-xl border border-[#2a2f37] bg-[#1a1e24] p-1">
-          {ROUTES.filter((r) => r.nav).map((t) => (
-            <button
-              key={t.id}
-              onClick={() => go(t.id)}
-              className={cx(
-                'rounded-lg px-3.5 py-1.5 text-sm font-medium transition',
-                tab === t.id ? 'bg-[#2a2f37] text-white shadow-sm' : 'text-slate-400 hover:bg-[#22272f] hover:text-slate-200',
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-          <div className="ml-auto flex items-center gap-1">
-            <button
-              onClick={() => setShowWild((v) => !v)}
-              className="rounded-lg px-2.5 py-1.5 text-[11px] text-slate-500 transition hover:text-slate-300"
-            >
-              {showWild ? 'Hide wild card key' : 'Wild card key'}
-            </button>
-            <button
-              onClick={() => go('settings')}
-              title="Display and house-rule settings"
-              className={cx(
-                'rounded-lg px-2.5 py-1.5 text-[11px] transition',
-                tab === 'settings' ? 'bg-[#2a2f37] text-slate-200' : 'text-slate-500 hover:text-slate-300',
-              )}
-            >
-              Settings
-            </button>
+        {tab !== 'home' && (
+          <div>
+            <Btn size="sm" variant="ghost" onClick={() => go('home')}>
+              <ArrowLeft size={14} /> Home
+            </Btn>
           </div>
-        </nav>
+        )}
 
-        {showWild && (
+        {tab !== 'home' && showWild && (
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {wildHelp(settings.rules).map((w) => (
               <div key={w.rank} className="flex items-start gap-2.5 rounded-xl border border-[#2a2f37] bg-[#1a1e24] px-3 py-2.5">
@@ -205,7 +194,7 @@ export default function App() {
 
         <footer className="pb-2 pt-1 text-[11px] leading-relaxed text-slate-600">
           Hand evaluation, the wild assignment search and the equity loop all run in your browser on the same rules the C++ counter used. Nothing leaves the
-          page, and the only things kept in this browser are your display and rule settings.
+          page, and the only things kept in this browser are your display and rule settings and the casino bankroll.
         </footer>
       </div>
     </div>

@@ -1,19 +1,13 @@
-import { ArrowLeft, ChevronRight, Dices } from 'lucide-react';
-import { Btn } from '../components/ui';
+import { ChevronRight, Dices } from 'lucide-react';
 
-export default function CasinoScreen({ onHome, onUth }: { onHome: () => void; onUth: () => void }) {
+export default function CasinoScreen({ onUth }: { onUth: () => void }) {
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <Btn size="sm" variant="ghost" onClick={onHome}>
-          <ArrowLeft size={14} /> Home
-        </Btn>
-        <div>
-          <h1 className="text-lg font-semibold leading-tight">Casino games</h1>
-          <p className="text-xs text-slate-500">
-            House games played with the wild deck: fixed paytables and house rules built around the wild abilities of the 2s, 3s, 4s and 5s.
-          </p>
-        </div>
+      <div>
+        <h1 className="text-lg font-semibold leading-tight">Casino games</h1>
+        <p className="text-xs text-slate-500">
+          House games played with the wild deck: fixed paytables and house rules built around the wild abilities of the 2s, 3s, 4s and 5s. Your casino bankroll and the table games live here.
+        </p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -25,7 +19,7 @@ export default function CasinoScreen({ onHome, onUth }: { onHome: () => void; on
           <span className="min-w-0">
             <span className="block text-sm font-semibold text-slate-100">Wild Card Ultimate Texas Hold’em</span>
             <span className="mt-1 block text-[11px] leading-snug text-slate-400">
-              Ante, Blind and optional Trips bet. The dealer must open with trips; the Blind pays only from quads up; Trips pays on quads, straight flush and royal.
+              Ante, Blind and an optional Quads side bet. The dealer must open with three of a kind; the Blind pays only from quads up; the Quads side bet pays on quads, straight flush and royal. Bankroll 10,000, table limits 100–10,000 (Quads bet up to 2,500).
             </span>
             <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-emerald-300">
               Play <ChevronRight size={14} className="transition group-hover:translate-x-0.5" />

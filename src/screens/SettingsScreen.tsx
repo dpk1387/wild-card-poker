@@ -1,19 +1,16 @@
-import { ArrowLeft, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { CardFace } from '../components/CardView';
 import { Btn, Panel, Segmented } from '../components/ui';
 import { makeCard } from '../engine/cards';
 import { DEFAULT_RULES } from '../engine/rules';
 import { useSettings } from '../settings';
 
-export default function SettingsScreen({ onHome }: { onHome: () => void }) {
+export default function SettingsScreen() {
   const settings = useSettings();
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <Btn size="sm" variant="ghost" onClick={onHome}>
-          <ArrowLeft size={14} /> Home
-        </Btn>
         <div>
           <h1 className="text-lg font-semibold leading-tight">Settings</h1>
           <p className="text-xs text-slate-500">Display and house rules. They are kept in this browser and apply wherever a hand is ranked.</p>
