@@ -12,12 +12,12 @@ const SAVED_RULES: Record<string, string> = {
   forbidden: 'king-wild-four-wild-1-quads1-forbidden',
   allowed: 'king-wild-four-wild-1-quads1-allowed',
 };
-/** Bundled dataset per five-of-a-kind setting (the forbidden one is the 2,000-board re-solve). */
+/** Bundled dataset per five-of-a-kind setting; topped up with 15,000 extra boards a square by tools/headsup_topup.c. */
 const SAVED_FILE: Record<string, string> = {
   forbidden: '/headsup/solved_forbidden.json',
   allowed: '/headsup/solved.json',
 };
-const LOCAL_PREFIX = 'wild-card-poker.headsup.v4.';
+const LOCAL_PREFIX = 'wild-card-poker.headsup.v5.';
 
 /** Suit-blocker breakdowns are cheap enough to solve live, per hovered hand. */
 const BLOCKER_BOARDS = 300;
@@ -330,11 +330,7 @@ export default function MatchupScreen() {
             <Tag tone="slate">{heroName()}</Tag>
           </div>
           <div className="ml-auto text-[11px] tabular-nums text-slate-500">
-            {ready ? (
-              <span className="text-slate-400">
-                {BOARDS.toLocaleString('en-US')} boards a square · {169 * BOARDS} boards in all
-              </span>
-            ) : (
+            {!ready && (
               <span>
                 Solving… {filled} of 169 squares
                 <span className="ml-2 inline-block h-1.5 w-24 overflow-hidden rounded-full bg-[#2a2f37] align-middle">
