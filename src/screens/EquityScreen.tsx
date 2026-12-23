@@ -160,7 +160,7 @@ export default function EquityScreen() {
     };
     // Pre-solved grids ship for the default rules; the file's key must match
     // the current settings exactly, otherwise fall back to the live solve.
-    if (opp >= 2 && opp <= 6) {
+    if (opp >= 2 && opp <= 8) {
       fetch(`/field/vs${opp}.json`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
@@ -221,7 +221,7 @@ export default function EquityScreen() {
 
   const caption =
     vs === 'field'
-      ? `Each square is that starting hand against ${opp} random hands (any two cards each), five cards to come, solved live in your browser under your current settings: ${atcNote}`
+      ? `Each square is that starting hand against ${opp} random hands (any two cards each), five cards to come, solved under your current settings: ${atcNote}`
       : vs === 'atc'
         ? `Each square is that starting hand against one random hand (any two cards), heads-up, five cards to come. ${atcNote}`
         : `Each square is that starting hand against the range ${openNow ?? '—'} opens with at ${depth} deep, from the same solve the Charts tab uses.`;
@@ -236,7 +236,7 @@ export default function EquityScreen() {
               options={[
                 { value: 'atc', label: 'ATC', title: 'Against any two cards: a random hand' },
                 { value: 'range', label: 'Range', title: 'Against the range a seat opens with' },
-                { value: 'field', label: 'Vs N players', title: 'Solved live against 2-8 random hands; pick the count on the right' },
+                { value: 'field', label: 'Vs N players', title: 'Against 2-8 random hands; pick the count on the right' },
               ]}
               value={vs}
               onChange={(v) => {
@@ -251,7 +251,7 @@ export default function EquityScreen() {
               options={[2, 3, 4, 5, 6, 7, 8].map((k) => ({
                 value: k,
                 label: `Vs ${k}`,
-                title: `Equity against ${k} random hands, solved live`,
+                title: `Equity against ${k} random hands`,
               }))}
               value={vs === 'field' ? opp : -1}
               onChange={(k) => {
@@ -316,7 +316,7 @@ export default function EquityScreen() {
         <div className="mt-2 text-[11px] leading-relaxed text-slate-500">
           {caption}
           {vs === 'field'
-            ? ` Solved live: ${TRIALS_PER_COMBO.toLocaleString('en-US')} trials for each of the ${ATC_COMBOS.toLocaleString('en-US')} combos against ${opp} random hands, averaged into the 169 classes (${(4 * TRIALS_PER_COMBO).toLocaleString('en-US')}-${(12 * TRIALS_PER_COMBO).toLocaleString('en-US')} boards behind a square): read these as whole percents. The grid fills as it solves and the result is kept for next time.`
+            ? ` Solved ahead of time for the default rules; under other settings it solves live in your browser: ${TRIALS_PER_COMBO.toLocaleString('en-US')} trials for each of the ${ATC_COMBOS.toLocaleString('en-US')} combos against ${opp} random hands, averaged into the 169 classes (${(4 * TRIALS_PER_COMBO).toLocaleString('en-US')}-${(12 * TRIALS_PER_COMBO).toLocaleString('en-US')} boards behind a square): read these as whole percents.${fieldFilled === 169 ? '' : ' The grid fills as it solves and the result is kept for next time.'}`
             : vs === 'atc'
               ? ` ${ATC_TRIALS.toLocaleString('en-US')} trials for each of the ${ATC_COMBOS.toLocaleString('en-US')} combos, averaged into the 169 classes: read these as whole percents.`
               : ' Your seat does not move the number: it is a property of the vs range, and the seats behind the open have folded.'}

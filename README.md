@@ -118,8 +118,10 @@ four cards are four of the five of a straight flush.
 | `src/settings.tsx` | The Settings button and its persisted choices |
 | `public/presets/` | Pre-solved chart/equity datasets, one JSON per rule preset (fetched at runtime) |
 | `public/headsup/` | The solved heads-up matchup grid (`solved.json`) |
+| `public/field/` | Pre-solved Vs N grids (`vs2.json`–`vs8.json`, Equity tab) for the default rules |
 | `tests/` | One test file per engine area (`npm test` runs them all) |
 | `tools/merge_headsup.py` | Merges newly solved heads-up rows into `public/headsup/solved.json` (guarded against flipped win/loss) |
+| `tools/resolve_field.ts` | Solves one Vs N grid with the browser engine and writes `public/field/vs<opp>.json` (`node tools/resolve_field.mjs <opp>`) |
 | `tools/probes/` | Old one-off scratch scripts kept for reference; not part of the app or tests |
 | `Game Rules.md` | The master rulebook. The Rules tab fetches it from GitHub on load, so edit this file (here or on GitHub) and no rebuild is needed |
 

@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { ATC_COMBOS } from '../src/data/atc';
 import { OPENS, type Depth } from '../src/data/ranges';
 import { RANKS, combosOf, handName, pctOf } from '../src/data/hands';
 import { ALL_KEYS, SOLVED_KEYS } from '../src/data/presetMeta';
 import { classVsField } from '../src/engine/equity';
-import { DEFAULT_RULES } from '../src/engine/rules';
+import { DEFAULT_RULES, ruleKey } from '../src/engine/rules';
 
 type Preset = {
   rfi: { seats: Record<string, Record<string, unknown>> };
@@ -90,6 +90,50 @@ for (const o of OPENS) {
   check(aa2.share >= aa2.win - 1e-9 && aa2.share <= aa2.win + aa2.chop + 1e-9, 'equity sits between win and win+split');
   check(aa8.trials === 240 && aks.trials === 160, `trials are combos x per-combo (${aa8.trials}, ${aks.trials})`);
   check(aks.share > 0 && aks.share < 1, 'a suited class returns a share inside the pot');
+}
+
+// Shipped Vs N grids: one file for every count the tab offers (2-8), at the
+// tab's trials per combo. The key must match the current rule key or the tab
+// silently falls back to a live solve.
+{
+  for (let opp = 2; opp <= 8; opp++) {
+    const path = `public/field/vs${opp}.json`;
+    if (!existsSync(path)) {
+      check(false, `${path} exists`);
+      continue;
+    }
+    const data = JSON.parse(readFileSync(path, 'utf8')) as {
+      key: string; opponents: number; trialsPerCombo: number; cells: Array<[number, number, number, number, number]>;
+    };
+    check(data.key === `${ruleKey(DEFAULT_RULES)}|fh|vs${opp}`, `${path} key matches the default rules (${data.key})`);
+    check(data.opponents === opp && data.trialsPerCombo === 2000, `${path} is a ${opp}-opponent solve at 2,000 trials`);
+    check(data.cells.length === 169, `${path} has 169 cells`);
+    let pooled = 0;
+    let pooledTrials = 0;
+    let rowsOk = true;
+    for (const [share, win, chop, loss, trials] of data.cells) {
+      if (![share, win, chop, loss, trials].every(Number.isFinite)) rowsOk = false;
+      // A multiway chop can be three- or four-way, so the share is not win + split/2;
+      // it only has to sit between the win rate and the win rate plus all the splits.
+      else if (share < win - 1e-9 || share > win + chop + 1e-9 || Math.abs(win + chop + loss - 1) > 1e-9) rowsOk = false;
+      pooled += share * trials;
+      pooledTrials += trials;
+    }
+    check(rowsOk, `${path} rows are complete shares (win <= equity <= win + split)`);
+    check(
+      data.cells.every((row, i) => row[4] === combosOf(classes[i]) * 2000),
+      `${path} trials are combos x 2,000 for every class`,
+    );
+    const fair = 1 / (opp + 1);
+    check(
+      Math.abs(pooled / pooledTrials - fair) < 0.003,
+      `${path} averages to the equal share 1/${opp + 1} (${(pooled / pooledTrials).toFixed(4)} vs ${fair.toFixed(4)})`,
+    );
+  }
+  if (existsSync('public/field/vs7.json') && existsSync('public/field/vs8.json')) {
+    const aa = (opp: number) => JSON.parse(readFileSync(`public/field/vs${opp}.json`, 'utf8')).cells[classes.indexOf('AA')][0] as number;
+    check(aa(7) > aa(8), `AA keeps less against 8 than against 7 (${aa(7).toFixed(3)} > ${aa(8).toFixed(3)})`);
+  }
 }
 
 if (bad) {
