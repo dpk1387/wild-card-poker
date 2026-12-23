@@ -137,9 +137,11 @@ for (const [key, row] of Object.entries(saved.out)) {
 check(badRows === 0, `solved dataset rows are internally consistent (${Object.keys(saved.out).length} entries, ${badRows} bad)`);
 
 // Both shipped datasets were topped up with 15,000 fresh boards a square
-// (tools/headsup_topup.c, averaged in by tools/merge_headsup_topup.py): the
-// allowed file started at 3,000 boards a square or more, the forbidden one at
-// 12,000, so every row must now sit above that plus the 14,976 minimum added.
+// (tools/headsup_topup.c, averaged in by tools/merge_headsup_topup.py) on top
+// of the old per-pair-group samples. The allowed file's old rows sampled
+// 2,000 or 3,000 boards per compatible pair group (7,512 rows at 3,000), the
+// forbidden file 2,000, so a row's board count is its true old total
+// (per-pair count times pairs) plus the added boards the same way.
 const forbidden = JSON.parse(readFileSync('public/headsup/solved_forbidden.json', 'utf8')) as { version: number; added: number; out: Record<string, number[]> };
 let badForbidden = 0;
 for (const [key, row] of Object.entries(forbidden.out)) {
@@ -151,42 +153,55 @@ for (const [key, row] of Object.entries(forbidden.out)) {
 check(badForbidden === 0 && Object.keys(forbidden.out).length === 14365, `forbidden dataset rows are internally consistent (${Object.keys(forbidden.out).length} entries, ${badForbidden} bad)`);
 check(Object.keys(forbidden.out).sort().join(';') === Object.keys(saved.out).sort().join(';'), 'both datasets cover the same squares');
 const minBoards = (out: Record<string, number[]>) => Math.min(...Object.values(out).map((r) => r[6]));
-check(saved.version === 2 && saved.added === 15000 && forbidden.version === 2 && forbidden.added === 15000, 'both datasets carry the 15,000-board top-up (version 2)');
-check(minBoards(saved.out) >= 17976 && minBoards(forbidden.out) >= 27000, `every square gained its added boards (min ${minBoards(saved.out)} allowed, ${minBoards(forbidden.out)} forbidden)`);
-// The cell whose 15,000 fresh boards swung furthest from its old 3,000-board
-// row (50.2% -> 52.2% allowed; 58.8% -> 55.8% forbidden) now sits on the
-// engine's converged value, checked against tools/headsup_topup.c --cell.
-check(Math.abs(storedShare('AQs', 'QTs') - 0.5217) < 0.01, `AQs vs QTs, wild 5 allowed, settles at 52.2% (${(100 * storedShare('AQs', 'QTs')).toFixed(1)}%)`);
+const trueBoardCounts = (out: Record<string, number[]>, oldPerPair: number[]) => {
+  let wrong = 0;
+  for (const [key, row] of Object.entries(out)) {
+    const [lo, hi] = key.split(',').map(Number);
+    const pairs = matchupOf(NAMES[lo], NAMES[hi]).pairs.length;
+    // Same half-up rounding as tools/headsup_topup.c when it splits 15,000 boards over the pair groups.
+    const added = pairs * Math.floor(15000 / pairs + 0.5);
+    if (!oldPerPair.some((per) => row[6] === per * pairs + added)) wrong++;
+  }
+  return wrong;
+};
+check(trueBoardCounts(saved.out, [2000, 3000]) === 0, 'every allowed square counts its true boards: old per-pair sample x pairs + 15,000 added');
+check(trueBoardCounts(forbidden.out, [2000]) === 0, 'every forbidden square counts its true boards: 2,000 x pairs + 15,000 added');
+check(saved.version === 3 && saved.added === 15000 && forbidden.version === 2 && forbidden.added === 15000, 'both datasets carry the 15,000-board top-up (allowed version 3, forbidden version 2)');
+check(minBoards(saved.out) >= 27000 && minBoards(forbidden.out) >= 27000, `every square gained its added boards (min ${minBoards(saved.out)} allowed, ${minBoards(forbidden.out)} forbidden)`);
+check(saved.out['2,30'][6] === 51000, `AQs vs QTs sits on 36,000 old + 15,000 added boards (${saved.out['2,30'][6]})`);
+// AQs vs QTs sits on the engine's converged value (55.4% allowed, 55.8%
+// forbidden), checked against tools/headsup_topup.c --cell.
+check(Math.abs(storedShare('AQs', 'QTs') - 0.5542) < 0.01, `AQs vs QTs, five of a kind allowed, settles at 55.4% (${(100 * storedShare('AQs', 'QTs')).toFixed(1)}%)`);
 const forbiddenShare = (a: string, b: string) => { const ia = IDX.get(a)!, ib = IDX.get(b)!; const row = forbidden.out[`${Math.min(ia, ib)},${Math.max(ia, ib)}`]; return ia <= ib ? row[0] : 1 - row[0]; };
 check(Math.abs(forbiddenShare('AQs', 'QTs') - 0.5585) < 0.01, `AQs vs QTs, five of a kind forbidden, settles at 55.8% (${(100 * forbiddenShare('AQs', 'QTs')).toFixed(1)}%)`);
-check(Math.abs(storedShare('AA', 'KQo') - 0.7326) < 0.01, 'AA vs KQo is 73.3% for AA (not flipped)');
-check(Math.abs(storedShare('AA', 'QQ') - 0.6410) < 0.01, 'AA vs QQ is 64.1% for AA (not flipped)');
-check(Math.abs(storedShare('KQo', 'QQ') - 0.4038) < 0.01, 'KQo vs QQ is 40.4% for KQo (not flipped)');
-check(Math.abs(storedShare('KK', 'KQo') - 0.7828) < 0.01, 'KK vs KQo is 78.3% for KK (not flipped)');
-check(Math.abs(storedShare('QJs', 'QTs') - 0.5736) < 0.01, 'QJs vs QTs is 57.4% for QJs (not flipped)');
-check(Math.abs(storedShare('Q9s', 'Q8s') - 0.5917) < 0.01, 'Q9s vs Q8s is 59.2% for Q9s (not flipped)');
-check(Math.abs(storedShare('AA', 'Q8s') - 0.6713) < 0.01, 'AA vs Q8s is 67.1% for AA (not flipped)');
-check(Math.abs(storedShare('Q5s', 'Q7s') - 0.6810) < 0.01, 'Q5s vs Q7s is 68.1% for Q5s (not flipped)');
-check(Math.abs(storedShare('AA', 'JJ') - 0.6317) < 0.01, 'AA vs JJ is 63.2% for AA (not flipped)');
-check(Math.abs(storedShare('JJ', 'JTs') - 0.6723) < 0.01, 'JJ vs JTs is 67.2% for JJ (not flipped)');
-check(Math.abs(storedShare('AA', 'J9s') - 0.6382) < 0.01, 'AA vs J9s is 63.8% for AA (not flipped)');
-check(Math.abs(storedShare('52s', 'J9s') - 0.7962) < 0.01, '52s vs J9s is 79.6% for 52s (not flipped)');
-check(Math.abs(storedShare('AA', 'J8s') - 0.6571) < 0.01, 'AA vs J8s is 65.7% for AA (not flipped)');
-check(Math.abs(storedShare('JJ', 'J7s') - 0.7429) < 0.01, 'JJ vs J7s is 74.3% for JJ (not flipped)');
-check(Math.abs(storedShare('KK', 'J6s') - 0.7481) < 0.01, 'KK vs J6s is 74.8% for KK (not flipped)');
-check(Math.abs(storedShare('55', 'J5s') - 0.6516) < 0.01, '55 vs J5s is 65.2% for 55 (not flipped)');
-check(Math.abs(storedShare('AA', 'J5s') - 0.4908) < 0.01, 'AA vs J5s is 49.1% for AA (wild 5 makes it a coin flip)');
-check(Math.abs(storedShare('AKs', 'J5s') - 0.3588) < 0.01, 'AKs vs J5s is 35.9% for AKs (wild 5 dominates)');
-check(Math.abs(storedShare('AA', 'Q5s') - 0.4911) < 0.01, 'AA vs Q5s is 49.1% for AA (wild 5 makes it a coin flip)');
-check(Math.abs(storedShare('AA', 'Q6s') - 0.7107) < 0.01, 'AA vs Q6s is 71.1% for AA (not flipped)');
-check(Math.abs(storedShare('AA', 'Q4s') - 0.5942) < 0.01, 'AA vs Q4s is 59.4% for AA (not flipped)');
-check(Math.abs(storedShare('AA', 'Q3s') - 0.7147) < 0.01, 'AA vs Q3s is 71.5% for AA (not flipped)');
-check(Math.abs(storedShare('Q6s', 'Q4s') - 0.4288) < 0.01, 'Q6s vs Q4s is 42.9% for Q6s (not flipped)');
-check(Math.abs(storedShare('Q4s', 'Q3s') - 0.6011) < 0.01, 'Q4s vs Q3s is 60.1% for Q4s (not flipped)');
-check(Math.abs(storedShare('AA', 'Q2s') - 0.4381) < 0.01, 'AA vs Q2s is 43.8% for AA (not flipped)');
-check(Math.abs(storedShare('AA', 'AJo') - 0.7562) < 0.01, 'AA vs AJo is 75.6% for AA (not flipped)');
-check(Math.abs(storedShare('Q2s', 'AJo') - 0.7332) < 0.01, 'Q2s vs AJo is 73.3% for Q2s (not flipped)');
-check(Math.abs(storedShare('Q5s', 'Q2s') - 0.4736) < 0.01, 'Q5s vs Q2s is 47.4% for Q5s (not flipped)');
+check(Math.abs(storedShare('AA', 'KQo') - 0.7302) < 0.01, 'AA vs KQo is 73.3% for AA (not flipped)');
+check(Math.abs(storedShare('AA', 'QQ') - 0.6401) < 0.01, 'AA vs QQ is 64.1% for AA (not flipped)');
+check(Math.abs(storedShare('KQo', 'QQ') - 0.4027) < 0.01, 'KQo vs QQ is 40.4% for KQo (not flipped)');
+check(Math.abs(storedShare('KK', 'KQo') - 0.7838) < 0.01, 'KK vs KQo is 78.3% for KK (not flipped)');
+check(Math.abs(storedShare('QJs', 'QTs') - 0.5748) < 0.01, 'QJs vs QTs is 57.4% for QJs (not flipped)');
+check(Math.abs(storedShare('Q9s', 'Q8s') - 0.5815) < 0.01, 'Q9s vs Q8s is 59.2% for Q9s (not flipped)');
+check(Math.abs(storedShare('AA', 'Q8s') - 0.6714) < 0.01, 'AA vs Q8s is 67.1% for AA (not flipped)');
+check(Math.abs(storedShare('Q5s', 'Q7s') - 0.6855) < 0.01, 'Q5s vs Q7s is 68.1% for Q5s (not flipped)');
+check(Math.abs(storedShare('AA', 'JJ') - 0.6302) < 0.01, 'AA vs JJ is 63.2% for AA (not flipped)');
+check(Math.abs(storedShare('JJ', 'JTs') - 0.6695) < 0.01, 'JJ vs JTs is 67.2% for JJ (not flipped)');
+check(Math.abs(storedShare('AA', 'J9s') - 0.6392) < 0.01, 'AA vs J9s is 63.8% for AA (not flipped)');
+check(Math.abs(storedShare('52s', 'J9s') - 0.8018) < 0.01, '52s vs J9s is 79.6% for 52s (not flipped)');
+check(Math.abs(storedShare('AA', 'J8s') - 0.6614) < 0.01, 'AA vs J8s is 65.7% for AA (not flipped)');
+check(Math.abs(storedShare('JJ', 'J7s') - 0.7472) < 0.01, 'JJ vs J7s is 74.3% for JJ (not flipped)');
+check(Math.abs(storedShare('KK', 'J6s') - 0.7460) < 0.01, 'KK vs J6s is 74.8% for KK (not flipped)');
+check(Math.abs(storedShare('55', 'J5s') - 0.6438) < 0.01, '55 vs J5s is 65.2% for 55 (not flipped)');
+check(Math.abs(storedShare('AA', 'J5s') - 0.5005) < 0.01, 'AA vs J5s is 49.1% for AA (wild 5 makes it a coin flip)');
+check(Math.abs(storedShare('AKs', 'J5s') - 0.3550) < 0.01, 'AKs vs J5s is 35.9% for AKs (wild 5 dominates)');
+check(Math.abs(storedShare('AA', 'Q5s') - 0.4954) < 0.01, 'AA vs Q5s is 49.1% for AA (wild 5 makes it a coin flip)');
+check(Math.abs(storedShare('AA', 'Q6s') - 0.7006) < 0.01, 'AA vs Q6s is 71.1% for AA (not flipped)');
+check(Math.abs(storedShare('AA', 'Q4s') - 0.5818) < 0.01, 'AA vs Q4s is 59.4% for AA (not flipped)');
+check(Math.abs(storedShare('AA', 'Q3s') - 0.7034) < 0.01, 'AA vs Q3s is 71.5% for AA (not flipped)');
+check(Math.abs(storedShare('Q6s', 'Q4s') - 0.4234) < 0.01, 'Q6s vs Q4s is 42.9% for Q6s (not flipped)');
+check(Math.abs(storedShare('Q4s', 'Q3s') - 0.6201) < 0.01, 'Q4s vs Q3s is 60.1% for Q4s (not flipped)');
+check(Math.abs(storedShare('AA', 'Q2s') - 0.4249) < 0.01, 'AA vs Q2s is 43.8% for AA (not flipped)');
+check(Math.abs(storedShare('AA', 'AJo') - 0.7684) < 0.01, 'AA vs AJo is 75.6% for AA (not flipped)');
+check(Math.abs(storedShare('Q2s', 'AJo') - 0.7330) < 0.01, 'Q2s vs AJo is 73.3% for Q2s (not flipped)');
+check(Math.abs(storedShare('Q5s', 'Q2s') - 0.4839) < 0.01, 'Q5s vs Q2s is 47.4% for Q5s (not flipped)');
 check(storedShare('AA', 'KQo') > 0.5 && storedShare('AA', 'QJs') > 0.5, 'aces sit on the winning side of their squares');
 
 console.log(bad === 0 ? 'headsup checks passed' : `${bad} headsup checks failed`);

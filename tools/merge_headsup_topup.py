@@ -11,7 +11,10 @@ Each stored row is averaged with the added row weighted by its board count, so
 the result is the plain average over old + added boards.  Guards abort before
 anything is written if the added sample disagrees with the stored row by more
 than sampling noise (a flipped win/loss would show up here) or if any row is
-inconsistent.
+inconsistent.  Each stored row's board count must be its true total over all
+pair groups: a file that stored a per-pair-group count (as the allowed
+dataset's original 3,000 rows did) must have those counts corrected first, or
+the added boards get far too much weight.
 """
 import json
 import sys
@@ -74,7 +77,7 @@ def main():
         out[key] = [*merged, 0, 0, b0 + b1]
         added_total += b1
 
-    data['version'] = 2
+    data['version'] = int(data.get('version', 1)) + 1
     data['boards'] = round(sum(r[6] for r in out.values()) / len(out))
     data['added'] = 15000
     with open(solved_path, 'w') as f:

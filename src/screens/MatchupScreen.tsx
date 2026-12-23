@@ -17,7 +17,7 @@ const SAVED_FILE: Record<string, string> = {
   forbidden: '/headsup/solved_forbidden.json',
   allowed: '/headsup/solved.json',
 };
-const LOCAL_PREFIX = 'wild-card-poker.headsup.v5.';
+const LOCAL_PREFIX = 'wild-card-poker.headsup.v6.';
 
 /** Suit-blocker breakdowns are cheap enough to solve live, per hovered hand. */
 const BLOCKER_BOARDS = 300;
