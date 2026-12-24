@@ -12,12 +12,12 @@ const SAVED_RULES: Record<string, string> = {
   forbidden: 'king-wild-four-wild-1-quads1-forbidden',
   allowed: 'king-wild-four-wild-1-quads1-allowed',
 };
-/** Bundled dataset per five-of-a-kind setting; topped up with 15,000 extra boards a square by tools/headsup_topup.c. */
+/** Bundled dataset per five-of-a-kind setting; 18,000 boards per blocker matchup (tools/headsup_topup.c --to-group). */
 const SAVED_FILE: Record<string, string> = {
   forbidden: '/headsup/solved_forbidden.json',
   allowed: '/headsup/solved.json',
 };
-const LOCAL_PREFIX = 'wild-card-poker.headsup.v6.';
+const LOCAL_PREFIX = 'wild-card-poker.headsup.v7.';
 
 /** Suit-blocker breakdowns are cheap enough to solve live, per hovered hand. */
 const BLOCKER_BOARDS = 300;

@@ -13,6 +13,17 @@
 // The grid mode's argument is the number of boards to add to each square; it
 // is split evenly over the square's live combo-pair groups (rounded), so the
 // row's boards entry is that square's actual added board count.
+//
+//   /tmp/headsup_topup --to-group <forbidden|allowed> <plan.txt> <out.jsonl> [threads]
+//
+// --to-group tops every pair group (blocker matchup) up by a per-cell count
+// read from plan.txt (one added-boards-per-group integer per cell, in cell
+// order; 0 marks a cell to leave alone). It is resumable: cells already in
+// out.jsonl are skipped, a torn last line is cut off, and every finished cell
+// is appended and flushed at once, so the same command can simply be run
+// again after an interruption. Its seeds use a separate mix
+// ((k * 0x9e3779b1) + 0x7f4a7c15) so the new boards are independent of the
+// samples already stored.
 // bestHand7Fast is the hot-path evaluator; --cross compares it with the
 // reference bestHand7 on random/wild-heavy hands and --leafverify does the
 // same exhaustively for every 5-card printed hand x wild mask against key5.
@@ -28,6 +39,7 @@
 #include <string.h>
 #include <pthread.h>
 #include <time.h>
+#include <unistd.h>
 
 #define HIGH 0
 #define PAIR 1
@@ -828,6 +840,14 @@ static char g_names[169][4];
 static struct timespec g_t0;
 static int g_done = 0, g_lastReport = 0;
 
+/* --to-group mode: add g_planBpg[p] boards to every pair group of cell p,
+   skip cells already in the output file, and append each finished cell. */
+static int *g_planBpg;
+static int g_toGroup;
+static unsigned char *g_skip;
+static int g_pending;
+static FILE *g_out;
+
 static double elapsed(void) {
   struct timespec now;
   clock_gettime(CLOCK_MONOTONIC, &now);
@@ -840,23 +860,52 @@ static void *worker(void *arg) {
     int idx;
     pthread_mutex_lock(&g_lock);
     idx = g_next < g_ncells ? g_next++ : -1;
+    if (idx >= 0 && g_skip && g_skip[idx]) idx = -2;
     pthread_mutex_unlock(&g_lock);
+    if (idx == -2) continue;
     if (idx < 0) break;
     CellId c = g_cells[idx];
-    uint32_t seed0 = (uint32_t)(((uint32_t)c.k * 0x27d4eb2du) + 0x165667b1u);
-    CellRow r = solveCell(g_names[c.i], g_names[c.j], g_boards, seed0, c.i == c.j, 1);
+    uint32_t seed0 = g_toGroup ? (uint32_t)(((uint32_t)c.k * 0x9e3779b1u) + 0x7f4a7c15u)
+                               : (uint32_t)(((uint32_t)c.k * 0x27d4eb2du) + 0x165667b1u);
+    CellRow r = g_toGroup ? solveCell(g_names[c.i], g_names[c.j], g_planBpg[idx], seed0, c.i == c.j, 0)
+                          : solveCell(g_names[c.i], g_names[c.j], g_boards, seed0, c.i == c.j, 1);
     g_rows[idx] = r;
     pthread_mutex_lock(&g_lock);
+    if (g_out) {
+      fprintf(g_out, "{\"k\":%d,\"row\":[%.12g,%.12g,%.12g,%.12g,0,0,%lld]}\n",
+              c.k, r.share, r.win, r.chop, r.loss, r.boards);
+      fflush(g_out);
+    }
     g_done++;
     int now = (int)elapsed();
     if (now - g_lastReport >= 30) {
       g_lastReport = now;
-      fprintf(stderr, "done %d/%d  %ds  %.2f cells/s\n", g_done, g_ncells, now, g_done / (elapsed() > 0.1 ? elapsed() : 0.1));
+      fprintf(stderr, "done %d/%d %s  %ds  %.2f cells/s\n", g_done, g_toGroup ? g_pending : g_ncells,
+              g_toGroup ? "pending" : "cells", now, g_done / (elapsed() > 0.1 ? elapsed() : 0.1));
       fflush(stderr);
     }
     pthread_mutex_unlock(&g_lock);
   }
   return NULL;
+}
+
+/* Names in the same order as NAMES in src/engine/headsup.ts: RANKS outer,
+   handName(i, j) inner; cells are the upper triangle in index order. */
+static void initGrid(void) {
+  for (int i = 0; i < 13; i++)
+    for (int j = 0; j < 13; j++) {
+      char n[4];
+      if (i == j) { n[0] = RANKS[i]; n[1] = RANKS[i]; n[2] = 0; n[3] = 0; }
+      else if (j > i) { n[0] = RANKS[i]; n[1] = RANKS[j]; n[2] = 's'; n[3] = 0; }
+      else { n[0] = RANKS[j]; n[1] = RANKS[i]; n[2] = 'o'; n[3] = 0; }
+      memcpy(g_names[i * 13 + j], n, 4);
+    }
+  g_ncells = 169 * 170 / 2;
+  g_cells = malloc(sizeof(CellId) * g_ncells);
+  g_rows = malloc(sizeof(CellRow) * g_ncells);
+  int q = 0;
+  for (int i = 0; i < 169; i++)
+    for (int j = i; j < 169; j++) { g_cells[q].k = i * 169 + j; g_cells[q].i = i; g_cells[q].j = j; q++; }
 }
 
 int main(int argc, char **argv) {
@@ -1024,8 +1073,66 @@ int main(int argc, char **argv) {
            el * 1000 / q, el * 1e9 / (double)g_cGo, el * 1e9 / (double)g_cLeaf, el * 1e9 / (double)g_cKey5);
     return 0;
   }
+  if (argc >= 5 && strcmp(argv[1], "--to-group") == 0) {
+    /* Resumable per-blocker-matchup top-up. */
+    g_fiveKindAllowed = strcmp(argv[2], "allowed") == 0;
+    const char *planPath = argv[3];
+    const char *outPath = argv[4];
+    int threads = argc > 5 ? atoi(argv[5]) : 2;
+    if (threads < 1) threads = 1;
+    if (threads > 64) threads = 64;
+    initGrid();
+    g_toGroup = 1;
+    g_planBpg = malloc(sizeof(int) * g_ncells);
+    FILE *pf = fopen(planPath, "r");
+    if (!pf) { perror(planPath); return 1; }
+    for (int p = 0; p < g_ncells; p++)
+      if (fscanf(pf, "%d", &g_planBpg[p]) != 1) {
+        fprintf(stderr, "plan file %s has fewer than %d entries\n", planPath, g_ncells);
+        return 1;
+      }
+    fclose(pf);
+    g_skip = calloc(g_ncells, 1);
+    static int kToP[169 * 169];
+    for (int k = 0; k < 169 * 169; k++) kToP[k] = -1;
+    for (int p = 0; p < g_ncells; p++) kToP[g_cells[p].k] = p;
+    FILE *ef = fopen(outPath, "r");
+    if (ef) {
+      char *line = NULL;
+      size_t cap = 0;
+      ssize_t n;
+      long goodLen = 0;
+      while ((n = getline(&line, &cap, ef)) > 0) {
+        if (line[n - 1] != '\n') break; /* torn last line: dropped and rewritten */
+        goodLen = ftell(ef);
+        int k;
+        if (sscanf(line, "{\"k\":%d,", &k) == 1 && k >= 0 && k < 169 * 169 && kToP[k] >= 0) g_skip[kToP[k]] = 1;
+      }
+      free(line);
+      fclose(ef);
+      if (truncate(outPath, goodLen) != 0) { perror("truncate"); return 1; }
+    }
+    /* A zero plan entry marks a cell to leave alone; treat it as already done. */
+    for (int p = 0; p < g_ncells; p++) { if (g_planBpg[p] <= 0) g_skip[p] = 1; else if (!g_skip[p]) g_pending++; }
+    g_out = fopen(outPath, "a");
+    if (!g_out) { perror(outPath); return 1; }
+    clock_gettime(CLOCK_MONOTONIC, &g_t0);
+    fprintf(stderr, "to-group %s: %d of %d cells pending, threads %d\n", argv[2], g_pending, g_ncells, threads);
+    if (g_pending == 0) {
+      fclose(g_out);
+      fprintf(stderr, "ALLDONE 0 pending, %s is complete\n", outPath);
+      return 0;
+    }
+    pthread_t th[64];
+    for (int t = 0; t < threads; t++) pthread_create(&th[t], NULL, worker, NULL);
+    for (int t = 0; t < threads; t++) pthread_join(th[t], NULL);
+    fclose(g_out);
+    fprintf(stderr, "ALLDONE %d of %d pending cells in %.0fs -> %s\n", g_done, g_pending, elapsed(), outPath);
+    return g_done == g_pending ? 0 : 1;
+  }
   if (argc < 4) {
     fprintf(stderr, "usage: %s <added-boards-per-square> <forbidden|allowed> <out.jsonl> [threads]\n", argv[0]);
+    fprintf(stderr, "       %s --to-group <forbidden|allowed> <plan.txt> <out.jsonl> [threads]\n", argv[0]);
     return 2;
   }
   g_boards = atoi(argv[1]);
@@ -1033,22 +1140,7 @@ int main(int argc, char **argv) {
   const char *outPath = argv[3];
   int threads = argc > 4 ? atoi(argv[4]) : 2;
   if (threads < 1) threads = 1;
-
-  /* Same order as NAMES in src/engine/headsup.ts: RANKS outer, handName(i, j) inner. */
-  for (int i = 0; i < 13; i++)
-    for (int j = 0; j < 13; j++) {
-      char n[4];
-      if (i == j) { n[0] = RANKS[i]; n[1] = RANKS[i]; n[2] = 0; n[3] = 0; }
-      else if (j > i) { n[0] = RANKS[i]; n[1] = RANKS[j]; n[2] = 's'; n[3] = 0; }
-      else { n[0] = RANKS[j]; n[1] = RANKS[i]; n[2] = 'o'; n[3] = 0; }
-      memcpy(g_names[i * 13 + j], n, 4);
-    }
-  g_ncells = 169 * 170 / 2;
-  g_cells = malloc(sizeof(CellId) * g_ncells);
-  g_rows = malloc(sizeof(CellRow) * g_ncells);
-  int q = 0;
-  for (int i = 0; i < 169; i++)
-    for (int j = i; j < 169; j++) { g_cells[q].k = i * 169 + j; g_cells[q].i = i; g_cells[q].j = j; q++; }
+  initGrid();
 
   clock_gettime(CLOCK_MONOTONIC, &g_t0);
   fprintf(stderr, "cells %d, added boards per square %d, fiveKind %s, threads %d\n", g_ncells, g_boards, argv[2], threads);

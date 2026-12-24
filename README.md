@@ -117,11 +117,11 @@ four cards are four of the five of a straight flush.
 | `src/workers/` | Web workers that keep equity maths off the main thread |
 | `src/settings.tsx` | The Settings button and its persisted choices |
 | `public/presets/` | Pre-solved chart/equity datasets, one JSON per rule preset (fetched at runtime) |
-| `public/headsup/` | The solved heads-up matchup grids for the default rules: `solved.json` (five of a kind allowed) and `solved_forbidden.json` (five of a kind forbidden), each topped up with 15,000 extra boards a square |
+| `public/headsup/` | The solved heads-up matchup grids for the default rules: `solved.json` (five of a kind allowed) and `solved_forbidden.json` (five of a kind forbidden), each solved to 18,000 boards per blocker matchup (pair group) |
 | `public/field/` | Pre-solved Vs N grids (`vs2.json`–`vs8.json`, Equity tab) for the default rules |
 | `tests/` | One test file per engine area (`npm test` runs them all) |
 | `tools/merge_headsup.py` | Merges newly solved heads-up rows into `public/headsup/solved.json` (guarded against flipped win/loss) |
-| `tools/headsup_topup.c` | Fast C port of the evaluator and board sampler that adds 15,000 fresh boards to every heads-up square (`gcc -O3 -march=native -pthread -o /tmp/headsup_topup tools/headsup_topup.c`; `/tmp/headsup_topup 15000 <forbidden|allowed> out.jsonl 2`) |
+| `tools/headsup_topup.c` | Fast C port of the evaluator and board sampler that adds fresh boards to heads-up squares, either a total per square or a resumable per-blocker-matchup top-up (`gcc -O3 -march=native -pthread -o /tmp/headsup_topup tools/headsup_topup.c`; `/tmp/headsup_topup --to-group <forbidden|allowed> plan.txt out.jsonl 1`) |
 | `tools/merge_headsup_topup.py` | Averages `tools/headsup_topup.c` output into a shipped heads-up dataset, weighted by board count (guarded against flipped win/loss) |
 | `tools/resolve_field.ts` | Solves one Vs N grid with the browser engine and writes `public/field/vs<opp>.json` (`node tools/resolve_field.mjs <opp>`) |
 | `tools/probes/` | Old one-off scratch scripts kept for reference; not part of the app or tests |

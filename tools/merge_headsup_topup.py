@@ -4,6 +4,15 @@
     .tmp/headsup_topup 15000 forbidden .tmp/add_forbidden.jsonl 2
     python3 tools/merge_headsup_topup.py .tmp/add_forbidden.jsonl public/headsup/solved_forbidden.json
 
+For the per-blocker-matchup top-up (tools/headsup_topup.c --to-group), pass the
+target boards per pair group as a third argument:
+
+    python3 tools/merge_headsup_topup.py .tmp/added.jsonl public/headsup/solved.json 18000
+
+The stored rows must then already carry their true old totals, and every merged
+row must count a whole multiple of the target (target x pair groups).  In that
+mode the dataset records perGroup instead of added.
+
 The top-up file has one JSON line per unordered cell:
     {"k": i*169+j, "row": [share, win, chop, loss, 0, 0, boards]}
 from the lower-indexed hand's side (the same orientation as the stored rows).
@@ -29,6 +38,7 @@ CELLS = 169 * 170 // 2
 
 def main():
     added_path, solved_path = sys.argv[1], sys.argv[2]
+    per_group = int(sys.argv[3]) if len(sys.argv) > 3 else None
     added = {}
     for line in open(added_path):
         if not line.strip():
@@ -72,6 +82,8 @@ def main():
             hint = ' (flipped added sample matches: win/loss swap?)' if flipped <= MAX_SHARE_DRIFT else ''
             sys.exit(f'ABORT {key}: added share {new[0]:.4f} vs stored {old[0]:.4f}{hint}')
         b0, b1 = old[6], new[6]
+        if per_group and (b0 + b1) % per_group:
+            sys.exit(f'ABORT {key}: {b0} old + {b1} added boards is not a multiple of {per_group} per pair group')
         n = b0 + b1
         merged = [(old[v] * b0 + new[v] * b1) / n for v in range(4)]
         out[key] = [*merged, 0, 0, b0 + b1]
@@ -79,7 +91,11 @@ def main():
 
     data['version'] = int(data.get('version', 1)) + 1
     data['boards'] = round(sum(r[6] for r in out.values()) / len(out))
-    data['added'] = 15000
+    if per_group:
+        data['perGroup'] = per_group
+        data.pop('added', None)
+    else:
+        data['added'] = 15000
     with open(solved_path, 'w') as f:
         json.dump(data, f, separators=(',', ':'))
     print(f'{solved_path}: merged {CELLS} rows, +{added_total:,} boards '
